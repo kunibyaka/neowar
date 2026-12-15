@@ -485,6 +485,83 @@ else
   io.write('skip: CLI/sample-map-dependent build_on_save checks\n')
 end
 
+-- ------------------------------------------------------------ object browser + info
+do
+  local proto = require('neowar.protocol')
+  local function obj_to_bytes(name, text)
+    local args = server.wait_for(function(cb) server.objects(1, name, text, cb) end)
+    return args and args[2], args and args[1]
+  end
+  local objproj = cmd_dir .. '/objproj'
+  write(objproj .. '/wc3.bni', '[project]\n'
+    .. (has_game and ('game=' .. game .. '\n') or '') .. '\n[map]\nroot=root\n')
+  local w3u_text = '[w3u]\nversion=2\n\n[h000]\n_parent=hfoo\n\n[h001]\n_parent=ogru\n'
+  local w3u_bin, w3u_err = obj_to_bytes(objproj .. '/root/war3map.w3u', w3u_text)
+  check(w3u_bin ~= nil, 'object fixture built (' .. tostring(w3u_err) .. ')')
+  if w3u_bin then write(objproj .. '/root/war3map.w3u', w3u_bin) end
+
+  if has_game then
+    vim.cmd.edit(vim.fn.fnameescape(objproj .. '/wc3.bni'))
+    close_floats()
+    commands.object_info({ 'h000', 'zzzz' })
+    check(wait_float('h000:', 30000), ':Wc3ObjectInfo resolves a rawcode')
+    check(floats_text():find('(unit)', 1, true) ~= nil,
+      ':Wc3ObjectInfo shows the object kind')
+    check(floats_text():find('zzzz: (unknown)', 1, true) ~= nil,
+      ':Wc3ObjectInfo marks unknown rawcodes')
+    close_floats()
+  else
+    io.write('skip: game-dependent object-info checks (NEOWAR_TEST_GAME unset)\n')
+  end
+
+  if w3u_bin then
+    -- select_pick stays set until the (async) picker consumes it.
+    select_pick = 'h000'
+    commands.object_browser(objproj .. '/wc3.bni')
+    local listed_both = wait_until(function()
+      local last = select_log[#select_log]
+      if not last or last.prompt ~= 'WC3 Objects — open:' then return false end
+      for _, it in ipairs(last.items) do
+        if type(it) == 'string' and it:find('h001', 1, true) then return true end
+      end
+      return false
+    end, 30000)
+    check(listed_both, ':Wc3ObjectBrowser lists the project objects')
+    local opened_obj = wait_until(function()
+      return vim.api.nvim_buf_get_name(0):find('war3map.w3u', 1, true) ~= nil
+    end, 30000)
+    select_pick = nil
+    check(opened_obj, ':Wc3ObjectBrowser opens the object file')
+    check(vim.api.nvim_get_current_line() == '[h000]',
+      ':Wc3ObjectBrowser jumps to the object section')
+    vim.cmd('bwipeout!')
+  end
+
+  if has_map and w3u_bin then
+    local map_copy = cmd_dir .. '/maps/objmap.w3x'
+    write(map_copy, assert(read(sample_map), 'cannot read the sample map'))
+    local wargs = server.wait_for(function(cb)
+      server.fs(proto.FS_OP.WRITE, map_copy .. '/war3map.w3u', '',
+        proto.FS_FLAG.CREATE + proto.FS_FLAG.OVERWRITE, w3u_bin,
+        function(ans, err) cb(ans, err) end)
+    end, 30000)
+    local wans = wargs and wargs[1]
+    check(wans ~= nil and not wans.error,
+      'object fixture: war3map.w3u written into the map copy')
+    select_pick = 'h001'
+    commands.object_browser(map_copy)
+    local opened_in_map = wait_until(function()
+      local n = vim.api.nvim_buf_get_name(0)
+      return n:sub(1, 9) == 'wc3map://' and n:find('war3map.w3u', 1, true) ~= nil
+    end, 30000)
+    select_pick = nil
+    check(opened_in_map, ':Wc3ObjectBrowser opens an in-map object file')
+    check(vim.api.nvim_get_current_line() == '[h001]',
+      ':Wc3ObjectBrowser jumps to the in-map object section')
+    vim.cmd('bwipeout!')
+  end
+end
+
 -- ------------------------------------------------------------ server floats + roots
 close_floats()
 commands.server_status()

@@ -1393,6 +1393,10 @@ function M.mcp_config()
   util.float(lines, { title = 'WC3: MCP', enter = true, filetype = 'jsonc' })
 end
 
+-- Object browser + rawcode info (delegate; objbrowser.lua).
+function M.object_browser(arg) require('neowar.objbrowser').open(arg) end
+function M.object_info(rawcodes) require('neowar.objbrowser').info(rawcodes) end
+
 -- Phase-2 buffer editors (delegates; implementations in their modules).
 
 function M.trigger_view(arg) require('neowar.triggers').open(arg) end

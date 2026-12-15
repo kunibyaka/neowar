@@ -57,7 +57,9 @@ Classic (1.26a) game folder:
   `:Wc3MapRestoreNames`, `:Wc3MapToFolder`, `:Wc3MapFiles`,
   `:Wc3Maps`, `:Wc3AssetPlan`, `:Wc3DeclarationsCheck`,
   `:Wc3ServerLog`, `:Wc3ServerStatus`, `:Wc3RestartServer`,
-  `:Wc3RootsChanged`, `:Wc3Txt2Preview`, `:Wc3McpConfig`, and
+  `:Wc3RootsChanged`, `:Wc3Txt2Preview`, `:Wc3McpConfig`,
+  `:Wc3ObjectBrowser` (pick an object, open its file at its section),
+  `:Wc3ObjectInfo` (rawcodes resolved to names), and
   `:Wc3BuildServer` (below).
 - **Buffer editors (phase 2)**: the trigger editor as buffers
   (`:Wc3TriggerView` — tree + trigger view over `TRIGGER_VIEW/EDIT/

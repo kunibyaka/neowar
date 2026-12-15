@@ -1,0 +1,273 @@
+-- Object browser (`:Wc3ObjectBrowser`) and rawcode resolver
+-- (`:Wc3ObjectInfo`): list the custom/changed objects of a project's
+-- map files (folder roots on disk, map roots inside the archive),
+-- labelled with their in-game names, and open the picked object at
+-- its section in the binary-as-text buffer.
+--
+-- Enumeration reuses the server's Objects conversion (each .w3?
+-- file's text form names its objects as `[rawcode]` sections);
+-- naming is the QUERY.OBJECT_NAMES answer (one rawcode per query:
+-- `{rawcode: [name, kind]}`), which is also all `:Wc3ObjectInfo`
+-- needs. The VS Code extension's Object Editor webview has no TUI
+-- form; this is its picker-shaped counterpart.
+
+local util = require('neowar.util')
+local server = require('neowar.server')
+local protocol = require('neowar.protocol')
+local project = require('neowar.project')
+local manifest = require('neowar.manifest')
+
+local M = {}
+
+local OBJECT_EXTS = {
+  w3a = 'ability', w3b = 'buff', w3d = 'doodad', w3h = 'destructable',
+  w3q = 'upgrade', w3t = 'item', w3u = 'unit', w3o = 'objects',
+}
+
+local function ensure_server()
+  if server.is_running() then return true end
+  local ok, reason = server.ensure()
+  if not ok then
+    util.error('neowar: ' .. (reason or 'cannot start wc3 server'))
+    return false
+  end
+  return true
+end
+
+local function manifest_text(path)
+  local buf = vim.fn.bufnr(path)
+  if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
+    return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+  end
+  return util.read_file(path) or ''
+end
+
+local function fs_sync(op, path, to, flags, data)
+  local args = server.wait_for(function(cb)
+    server.fs(op, path, to, flags, data, function(ans, err) cb(ans, err) end)
+  end, 60000)
+  if not args then return nil, 'the language server did not answer' end
+  return args[1], args[2]
+end
+
+--- Convert bytes of `name` to their text form, or nil + error.
+local function to_text_sync(name, bytes)
+  local args = server.wait_for(function(cb)
+    server.objects(protocol.OBJECTS_OP.TO_TEXT, name, bytes, cb)
+  end, 60000)
+  if not args then return nil, 'the language server did not answer' end
+  if args[1] then return nil, args[1] end
+  return args[2]
+end
+
+local function as_string(v)
+  return type(v) == 'string' and v ~= '' and v or nil
+end
+
+--- Resolve rawcodes through QUERY.OBJECT_NAMES (one query each,
+--- fired together). `cb({rawcode = {name=, kind=}})`; codes the
+--- server does not know are absent from the table.
+function M.resolve(id, codes, cb)
+  local results, remaining = {}, #codes
+  if remaining == 0 then return cb(results) end
+  for _, code in ipairs(codes) do
+    server.query(protocol.QUERY.OBJECT_NAMES, id, 0, 0, code, nil, function(answer)
+      if answer and answer.text then
+        local ok, decoded = pcall(vim.json.decode, answer.text)
+        if ok and type(decoded) == 'table' and type(decoded[code]) == 'table' then
+          local hit = decoded[code]
+          results[code] = { name = as_string(hit[1]), kind = as_string(hit[2]) }
+        end
+      end
+      remaining = remaining - 1
+      if remaining == 0 then cb(results) end
+    end)
+  end
+end
+
+--- Parse a converted object file's text: one entry per `[rawcode]`
+--- section (exactly four chars inside the brackets -- the file's
+--- own `[w3u]`-style header is three and never matches), with the
+--- section's line and its `_parent=` base when the lines right
+--- below name one.
+local function parse_objects(text, source)
+  local out = {}
+  local lines = vim.split(text:gsub('\r\n', '\n'), '\n', { plain = true })
+  for i, line in ipairs(lines) do
+    local code = line:match('^%[([^%[%]]+)%]$')
+    if code and #code == 4 then
+      local entry = { code = code, line = i, source = source }
+      for j = i + 1, math.min(#lines, i + 3) do
+        local parent = lines[j]:match('^_parent=(%S+)')
+        if parent then entry.parent = parent break end
+        if lines[j]:match('^%[') then break end
+      end
+      out[#out + 1] = entry
+    end
+  end
+  return out
+end
+
+local function add_from_text(entries, name, bytes, source)
+  local text = to_text_sync(name, bytes)
+  if not text then return end
+  local ext = util.ext_of(name)
+  for _, e in ipairs(parse_objects(text, source)) do
+    e.kind = OBJECT_EXTS[ext]
+    entries[#entries + 1] = e
+  end
+end
+
+--- Every object of every object file under a folder root.
+local function collect_from_folder(dir, entries)
+  local files = vim.fn.globpath(dir, '**/*.w3*', false, true)
+  table.sort(files)
+  for _, file in ipairs(files) do
+    if OBJECT_EXTS[util.ext_of(file)] then
+      local bytes = util.read_file(file)
+      if bytes then
+        local before = #entries
+        add_from_text(entries, file, bytes, util.basename(file))
+        for i = before + 1, #entries do entries[i].file = file end
+      end
+    end
+  end
+end
+
+--- Every object of every object file inside a map archive.
+local function collect_from_map(map_path, entries)
+  local function walk(dir_path)
+    local ans = fs_sync(protocol.FS_OP.READ_DIR, dir_path, '', 0, '')
+    if not ans or ans.error then return end
+    for _, e in ipairs(ans.entries or {}) do
+      local full = dir_path .. '/' .. e.name
+      if e.kind == 2 then
+        walk(full)
+      elseif OBJECT_EXTS[util.ext_of(e.name)] then
+        local rd = fs_sync(protocol.FS_OP.READ, full, '', 0, '')
+        if rd and not rd.error and rd.data then
+          local before = #entries
+          add_from_text(entries, full, rd.data, util.basename(map_path) .. '/' .. e.name)
+          for i = before + 1, #entries do entries[i].inner = full end
+        end
+      end
+    end
+  end
+  walk(map_path)
+end
+
+local function show(id, entries)
+  if #entries == 0 then
+    return util.notify("WC3: no objects in this project's map files.")
+  end
+  -- Later roots replace earlier ones (the map layering): keep the
+  -- last entry per rawcode, then sort for a stable picker.
+  local by_code, codes = {}, {}
+  for _, e in ipairs(entries) do
+    if not by_code[e.code] then codes[#codes + 1] = e.code end
+    by_code[e.code] = e
+  end
+  table.sort(codes)
+  local ordered = {}
+  for _, code in ipairs(codes) do ordered[#ordered + 1] = by_code[code] end
+  M.resolve(id, codes, function(resolved)
+    local items, targets = {}, {}
+    for i, e in ipairs(ordered) do
+      local r = resolved[e.code]
+      local label = ('%s  %s (%s)'):format(e.code,
+        (r and r.name) or e.parent or '(unnamed)',
+        (r and r.kind) or e.kind or '?')
+      if e.parent and (not r or not r.name) then
+        label = label .. '  <' .. e.parent .. '>'
+      end
+      items[i] = label .. '  — ' .. e.source
+      targets[i] = e
+    end
+    vim.ui.select(items, { prompt = 'WC3 Objects — open:' }, function(picked)
+      if not picked then return end
+      local target = nil
+      for i, item in ipairs(items) do
+        if item == picked then target = targets[i] break end
+      end
+      if not target then return end
+      if target.inner then
+        vim.cmd.edit('wc3map://' .. target.inner)
+      else
+        vim.cmd.edit('wc3obj://' .. target.file)
+      end
+      pcall(vim.api.nvim_win_set_cursor, 0, { target.line, 0 })
+    end)
+  end)
+end
+
+--- `:Wc3ObjectBrowser [project-or-map]`: pick an object, open its file.
+function M.open(arg)
+  if not ensure_server() then return end
+  if arg and arg ~= '' and (util.has_ext(arg, 'w3x') or util.has_ext(arg, 'w3m')) then
+    local entries = {}
+    collect_from_map(arg, entries)
+    -- Names resolve against the enclosing project when the map sits
+    -- in one; the map path itself otherwise.
+    return show(util.manifest_of(arg) or arg, entries)
+  end
+  project.pick_manifest(arg, 'Objects of which project?', function(manifest_path)
+    if not manifest_path then return end
+    local root_dir = util.dirname(manifest_path)
+    local roots = {}
+    for _, raw in ipairs(manifest.get(manifest_text(manifest_path), 'map', 'root')) do
+      local v = manifest.unvalue(raw)
+      if v ~= '' then
+        roots[#roots + 1] = (v:sub(1, 1) == '/' or v:match('^%a:')) and v or util.join(root_dir, v)
+      end
+    end
+    if #roots == 0 then roots = { util.join(root_dir, 'root') } end
+    local entries = {}
+    for _, p in ipairs(roots) do
+      local st = vim.uv.fs_stat(p)
+      if st and st.type == 'directory' then
+        collect_from_folder(p, entries)
+      elseif st and st.type == 'file' then
+        collect_from_map(p, entries)
+      end
+    end
+    show(manifest_path, entries)
+  end)
+end
+
+--- `:Wc3ObjectInfo [rawcode ...]`: name + kind per rawcode (the word
+--- at the cursor when none are given).
+function M.info(rawcodes)
+  if not ensure_server() then return end
+  local codes = {}
+  for _, c in ipairs(rawcodes or {}) do
+    if c ~= '' then codes[#codes + 1] = c end
+  end
+  if #codes == 0 then
+    local word = vim.fn.expand('<cword>')
+    if word ~= '' then codes = { word } end
+  end
+  if #codes == 0 then
+    return util.notify('WC3: name a rawcode, e.g. :Wc3ObjectInfo hfoo', vim.log.levels.WARN)
+  end
+  local id = select(1, util.id_and_path(vim.api.nvim_buf_get_name(0)))
+  if id == '' then
+    local found = util.manifest_of(vim.uv.cwd())
+    id = found or ''
+  end
+  M.resolve(id, codes, function(resolved)
+    local lines = {}
+    for _, code in ipairs(codes) do
+      local r = resolved[code]
+      if r and r.name then
+        lines[#lines + 1] = ('%s: %s (%s)'):format(code, r.name, r.kind or '?')
+      elseif r then
+        lines[#lines + 1] = ('%s: (%s)'):format(code, r.kind or 'unknown')
+      else
+        lines[#lines + 1] = ('%s: (unknown)'):format(code)
+      end
+    end
+    util.float(lines, { title = 'WC3: Object', enter = true })
+  end)
+end
+
+return M

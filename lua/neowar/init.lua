@@ -100,6 +100,10 @@ local function register_commands()
   cmd('Wc3BuildServer', function(a) commands.build_server(path_arg(a)) end,
     { nargs = '?', complete = 'dir', desc = 'neowar: build wc3 from source (aarch64)' })
   cmd('Wc3McpConfig', function() commands.mcp_config() end, { desc = 'neowar: .mcp.json for `wc3 mcp`' })
+  cmd('Wc3ObjectBrowser', function(a) commands.object_browser(first_arg(a)) end,
+    { nargs = '?', desc = "neowar: objects of the project/map (open one)" })
+  cmd('Wc3ObjectInfo', function(a) commands.object_info(a.fargs) end,
+    { nargs = '*', desc = 'neowar: rawcodes resolved to names/kinds' })
   cmd('Wc3Txt2Preview', function() commands.txt2_preview() end,
     { desc = 'neowar: preview a .txt2 as HTML in the browser' })
   cmd('Wc3TriggerView', function(a) commands.trigger_view(path_arg(a)) end,

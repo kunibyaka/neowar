@@ -15,6 +15,9 @@
 - `:Wc3StopBuild` stops a running build (or Test Map preparation).
 - Optional `build_on_save`: rebuild the map after a project file is
   written (debounced; writes during a running build are skipped).
+- `:Wc3ObjectBrowser` lists a project/map's objects by rawcode, name
+  and kind and opens the picked one at its section; `:Wc3ObjectInfo`
+  resolves rawcodes to names/kinds in a float.
 - Tests: `spec_commands.lua` for the one-shot `:Wc3*` commands, and a
   working `NEOWAR_TEST_BUILD=1` fixture (`wc3 mcp map_new` makes the
   fixture's map files; a game folder is required).
