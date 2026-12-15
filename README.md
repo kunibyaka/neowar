@@ -52,7 +52,8 @@ Classic (1.26a) game folder:
   `:Wc3ChooseGame`, `:Wc3Fix`, `:Wc3ExpandMacros`, `:Wc3ShowJass` /
   `:Wc3ShowLua` / `:Wc3ShowAngelScript` (a trigger's generated code,
   live), `:Wc3Split`, `:Wc3ModelConvert`, `:Wc3ImageConvert`,
-  `:Wc3ImageInfo`, `:Wc3PreviewImage`, `:Wc3Hex` (xxd buffers),
+  `:Wc3ImageInfo`, `:Wc3PreviewImage`, `:Wc3ImageGridCut` (cut a
+  sheet into cells), `:Wc3Hex` (xxd buffers),
   `:Wc3SaveAs` (copy a file, in a map too, elsewhere),
   `:Wc3NewProject`, `:Wc3NewProjectFromMap`, `:Wc3MapInfo`,
   `:Wc3MapRestoreNames`, `:Wc3MapToFolder`, `:Wc3MapFiles`,

@@ -25,6 +25,8 @@
   script's main/config beside the build's (marked where they match),
   and back into the file; a root's own `war3map.j` is moved into the
   project's code first.
+- `:Wc3ImageGridCut` cuts a picture sheet into cells (guessed or
+  typed grid) in `<stem>_cells/` beside it.
 - Tests: `spec_commands.lua` for the one-shot `:Wc3*` commands, and a
   working `NEOWAR_TEST_BUILD=1` fixture (`wc3 mcp map_new` makes the
   fixture's map files; a game folder is required).

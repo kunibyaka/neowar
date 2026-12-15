@@ -219,6 +219,95 @@ if #opened > 0 then
 end
 vim.cmd('bwipeout!')
 
+-- ------------------------------------------------------------ :Wc3ImageGridCut
+do
+  local grid_dir = cmd_dir .. '/grid'
+  local function make_sheet(path, w, h, pixel)
+    local parts = { string.char(0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+      w % 256, math.floor(w / 256) % 256, h % 256, math.floor(h / 256) % 256, 32, 40) }
+    for y = 0, h - 1 do
+      for x = 0, w - 1 do
+        local r, g, b, a = pixel(x, y)
+        parts[#parts + 1] = string.char(b, g, r, a)
+      end
+    end
+    local a = server.wait_for(function(cb)
+      server.convert('sheet.tga', 'png', 90, 0, table.concat(parts), cb)
+    end, 60000)
+    assert(a and a[2], 'sheet convert: ' .. tostring(a and a[1]))
+    write(path, a[2])
+  end
+  local function tex_pixel(path, byte_off)
+    local bytes = read(path)
+    if not bytes then return nil end
+    local a = server.wait_for(function(cb)
+      server.texture(path, bytes, cb)
+    end, 60000)
+    local m = a and a[2] and a[2].mips and a[2].mips[1]
+    return m and m.rgba and { m.rgba:byte(byte_off or 1, (byte_off or 1) + 3) } or nil
+  end
+
+  -- Typed grid over a two-cell sheet.
+  local sheet = grid_dir .. '/sheet.png'
+  make_sheet(sheet, 128, 64, function(x, y)
+    -- A transparent corner pixel: the background colour is the
+    -- corner's, and an all-corner-coloured cell counts as empty.
+    if x == 0 and y == 0 then return 0, 0, 0, 0 end
+    if x < 64 then return 255, 0, 0, 255 else return 0, 0, 255, 255 end
+  end)
+  commands.grid_cut({ sheet }, { grid = { ox = 0, cw = 64, oy = 0, ch = 64 }, format = 'png', overwrite = true })
+  local cell1, cell2 = grid_dir .. '/sheet_cells/sheet_1_1.png', grid_dir .. '/sheet_cells/sheet_1_2.png'
+  check(vim.uv.fs_stat(cell1) ~= nil and vim.uv.fs_stat(cell2) ~= nil,
+    ':Wc3ImageGridCut writes the typed-grid cells')
+  -- Cell 1's first pixel is the sheet's transparent corner; sample (1,0).
+  local p1 = tex_pixel(cell1, 5)
+  local p2 = tex_pixel(cell2, 1)
+  check(p1 ~= nil and p1[1] == 255 and p1[2] == 0 and p1[3] == 0,
+    ':Wc3ImageGridCut cell 1 has the left colour')
+  check(p2 ~= nil and p2[3] == 255 and p2[1] == 0,
+    ':Wc3ImageGridCut cell 2 has the right colour')
+
+  -- Empty cells skipped unless asked.
+  local sheet2 = grid_dir .. '/sheet2.png'
+  make_sheet(sheet2, 192, 64, function(x, y)
+    if x == 0 and y == 0 then return 0, 0, 0, 0 end
+    if x < 64 then return 255, 0, 0, 255 elseif x < 128 then return 0, 0, 255, 255
+    else return 0, 0, 0, 0 end
+  end)
+  commands.grid_cut({ sheet2 }, { grid = { ox = 0, cw = 64, oy = 0, ch = 64 }, format = 'png', overwrite = true })
+  check(vim.uv.fs_stat(grid_dir .. '/sheet2_cells/sheet2_1_3.png') == nil,
+    ':Wc3ImageGridCut skips empty cells')
+  commands.grid_cut({ sheet2 },
+    { grid = { ox = 0, cw = 64, oy = 0, ch = 64 }, format = 'png', skip = false, overwrite = true })
+  check(vim.uv.fs_stat(grid_dir .. '/sheet2_cells/sheet2_1_3.png') ~= nil,
+    ':Wc3ImageGridCut writes empty cells when asked')
+
+  -- Guessed grid: two squares split by a clear gap.
+  local sheet3 = grid_dir .. '/sheet3.png'
+  make_sheet(sheet3, 130, 64, function(x, y)
+    if x == 0 and y == 0 then return 0, 0, 0, 0 end
+    if x >= 64 and x < 66 then return 0, 0, 0, 0 end
+    if x < 64 then return 255, 0, 0, 255 else return 0, 0, 255, 255 end
+  end)
+  commands.grid_cut({ sheet3 }, { grid = 'guess', format = 'png', overwrite = true })
+  check(vim.uv.fs_stat(grid_dir .. '/sheet3_cells/sheet3_1_1.png') ~= nil
+    and vim.uv.fs_stat(grid_dir .. '/sheet3_cells/sheet3_1_2.png') ~= nil,
+    ':Wc3ImageGridCut guesses the grid from the background runs')
+
+  -- The dialog path: type the grid, take PNG.
+  local sheet4 = grid_dir .. '/sheet4.png'
+  make_sheet(sheet4, 128, 64, function(x, y)
+    if x == 0 and y == 0 then return 0, 0, 0, 0 end
+    if x < 64 then return 255, 0, 0, 255 else return 0, 0, 255, 255 end
+  end)
+  select_pick = 'Type'
+  input_answer = '0, 64, 0, 64'
+  commands.grid_cut({ sheet4 })
+  select_pick = nil
+  check(vim.uv.fs_stat(grid_dir .. '/sheet4_cells/sheet4_1_2.png') ~= nil,
+    ':Wc3ImageGridCut dialog path (typed grid) writes cells')
+end
+
 -- ------------------------------------------------------------ :Wc3ModelConvert
 local mdl = cmd_dir .. '/min.mdl'
 write(mdl, 'Version {\n\tFormatVersion 800,\n}\n')

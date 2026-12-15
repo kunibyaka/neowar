@@ -1214,6 +1214,321 @@ function M.preview_image()
   end
 end
 
+-- ------------------------------------------------------------ image grid cut
+
+-- A sheet cut into cells (`wc3.image.gridCut` upstream): the server
+-- decodes the sheet (TEXTURE, mip RGBA), cells are sliced here and
+-- written to `<stem>_cells/` beside it through CONVERT (each cell
+-- sent as a synthesized uncompressed TGA, as upstream's writeCells).
+-- Empty cells (all the corner's colour, or clear) are skipped unless
+-- asked; the grid is guessed from the background runs, the last one
+-- typed, or one typed now.
+
+local function grid_alike(rgba, i, bg)
+  if bg[4] == 0 then return rgba:byte(i + 3) < 16 end
+  local d = 0
+  for k = 0, 3 do d = d + math.abs(rgba:byte(i + k) - bg[k + 1]) end
+  return d <= 24
+end
+
+local function grid_guess(p)
+  local bg = { p.rgba:byte(1, 4) }
+  local function line_empty(cols, n)
+    local across = cols and p.height or p.width
+    for k = 0, across - 1 do
+      local x, y = cols and n or k, cols and k or n
+      if not grid_alike(p.rgba, (y * p.width + x) * 4 + 1, bg) then return false end
+    end
+    return true
+  end
+  local function axis(cols)
+    local size = cols and p.width or p.height
+    local runs = {}
+    for n = 0, size - 1 do
+      if not line_empty(cols, n) then
+        local last = runs[#runs]
+        if last and last.finish == n then last.finish = n + 1
+        else runs[#runs + 1] = { start = n, finish = n + 1 } end
+      end
+    end
+    if #runs < 2 then return 0, size end
+    local counts, best_len, best_count = {}, nil, -1
+    for _, r in ipairs(runs) do
+      local len = r.finish - r.start
+      counts[len] = (counts[len] or 0) + 1
+    end
+    for len, c in pairs(counts) do
+      if c > best_count or (c == best_count and len > best_len) then
+        best_len, best_count = len, c
+      end
+    end
+    local cell = math.max(1, math.floor((runs[#runs].start - runs[1].start) / (#runs - 1)))
+    local length = math.min(cell, best_len)
+    local offset = math.max(0, runs[1].start - math.floor((cell - length) / 2))
+    if #runs * cell > size then cell = math.max(1, math.floor(size / #runs)) end
+    if offset + #runs * cell > size then offset = size - #runs * cell end
+    return math.min(offset, size - 1), math.max(1, math.min(cell, size))
+  end
+  local ox, cw = axis(true)
+  local oy, ch = axis(false)
+  return { ox = ox, cw = cw, oy = oy, ch = ch }
+end
+
+local function grid_cells(p, g)
+  local bg = { p.rgba:byte(1, 4) }
+  local out = {}
+  local row = 0
+  for y = g.oy, p.height - g.ch, g.ch do
+    local col = 0
+    for x = g.ox, p.width - g.cw, g.cw do
+      local empty = true
+      for yy = y, y + g.ch - 1 do
+        if not empty then break end
+        local base = (yy * p.width + x) * 4 + 1
+        for xx = 0, g.cw - 1 do
+          if not grid_alike(p.rgba, base + xx * 4, bg) then
+            empty = false
+            break
+          end
+        end
+      end
+      out[#out + 1] = { row = row, col = col, x = x, y = y, empty = empty }
+      col = col + 1
+    end
+    row = row + 1
+  end
+  return out
+end
+
+local function grid_cell_pixels(p, x, y, w, h)
+  local parts = {}
+  for yy = 0, h - 1 do
+    local s = ((y + yy) * p.width + x) * 4 + 1
+    parts[#parts + 1] = p.rgba:sub(s, s + w * 4 - 1)
+  end
+  return table.concat(parts)
+end
+
+local function grid_cell_name(stem, row, col, rows, cols)
+  local function pad(n, total)
+    local s = tostring(n)
+    return string.rep('0', math.max(0, #tostring(total) - #s)) .. s
+  end
+  return stem .. '_' .. pad(row + 1, rows) .. '_' .. pad(col + 1, cols)
+end
+
+--- An uncompressed TGA (type 2, top-down) from RGBA bytes.
+local function grid_tga(rgba, w, h)
+  local parts = { string.char(0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    w % 256, math.floor(w / 256) % 256, h % 256, math.floor(h / 256) % 256, 32, 40) }
+  for i = 1, #rgba, 4 do
+    parts[#parts + 1] = string.char(
+      rgba:byte(i + 2), rgba:byte(i + 1), rgba:byte(i), rgba:byte(i + 3))
+  end
+  return table.concat(parts)
+end
+
+local function gridcut_state_path()
+  return vim.fn.stdpath('state') .. '/neowar/gridcut.json'
+end
+
+local function grid_load_last()
+  local text = util.read_file(gridcut_state_path())
+  if not text then return nil end
+  local ok, decoded = pcall(vim.json.decode, text)
+  if not ok or type(decoded) ~= 'table' then return nil end
+  local g = { ox = decoded.ox, cw = decoded.cw, oy = decoded.oy, ch = decoded.ch }
+  if type(g.ox) ~= 'number' or type(g.cw) ~= 'number'
+    or type(g.oy) ~= 'number' or type(g.ch) ~= 'number'
+    or g.cw < 1 or g.ch < 1 or g.ox < 0 or g.oy < 0 then
+    return nil
+  end
+  return g
+end
+
+local function grid_save_last(g)
+  vim.fn.mkdir(util.dirname(gridcut_state_path()), 'p')
+  util.write_file(gridcut_state_path(), vim.json.encode(
+    { ox = g.ox, cw = g.cw, oy = g.oy, ch = g.ch }))
+end
+
+local function grid_collect(inputs)
+  local targets = {}
+  local function add(f)
+    if IMAGE_EXTS[util.ext_of(f)] and not f:find('_cells/') and not f:find('_cells\\') then
+      targets[#targets + 1] = f
+    end
+  end
+  local function walk(dir)
+    local handle = vim.uv.fs_scandir(dir)
+    if not handle then return end
+    while true do
+      local name, typ = vim.uv.fs_scandir_next(handle)
+      if not name then break end
+      local full = util.join(dir, name)
+      if typ == 'directory' then walk(full) else add(full) end
+    end
+  end
+  for _, f in ipairs(inputs) do
+    local expanded = vim.fn.expand(f)
+    local st = vim.uv.fs_stat(expanded)
+    if st and st.type == 'directory' then walk(expanded)
+    elseif st then add(expanded) end
+  end
+  return targets
+end
+
+--- Cut one sheet; returns (cells_written, error_string|nil).
+local function grid_cut_sheet(file, grid_in, format, skip_empty)
+  local bytes, rerr = util.read_file(file)
+  if not bytes then return 0, rerr end
+  local args = server.wait_for(function(cb) server.texture(file, bytes, cb) end)
+  if not args then return 0, 'the language server did not answer' end
+  if args[1] then return 0, args[1] end
+  local t = args[2]
+  local mip = nil
+  for _, m in ipairs((t and t.mips) or {}) do
+    if m.rgba and #m.rgba > 0 then mip = m break end
+  end
+  if not mip then return 0, 'no picture in it' end
+  local p = { width = mip.width, height = mip.height, rgba = mip.rgba }
+  local g = grid_in == 'guess' and grid_guess(p) or grid_in
+  local cells = {}
+  local rows, cols = 0, 0
+  for _, c in ipairs(grid_cells(p, g)) do
+    rows = math.max(rows, c.row + 1)
+    cols = math.max(cols, c.col + 1)
+    if not (skip_empty and c.empty) then cells[#cells + 1] = c end
+  end
+  if #cells == 0 then
+    return 0, ('no cells of %dx%d from %d, %d'):format(g.cw, g.ch, g.ox, g.oy)
+  end
+  -- Padding counts the written cells' rows/cols, as upstream's.
+  local wrows, wcols = 0, 0
+  for _, c in ipairs(cells) do
+    wrows = math.max(wrows, c.row + 1)
+    wcols = math.max(wcols, c.col + 1)
+  end
+  rows, cols = wrows, wcols
+  local stem = util.basename(file):gsub('%.[^%./]+$', '')
+  local dir = util.join(util.dirname(file), stem .. '_cells')
+  vim.fn.mkdir(dir, 'p')
+  local written = 0
+  for _, c in ipairs(cells) do
+    local rgba = grid_cell_pixels(p, c.x, c.y, g.cw, g.ch)
+    local out, cerr = sync_convert('cell.tga', format, 90, 0, grid_tga(rgba, g.cw, g.ch))
+    if not out then return written, cerr or 'convert failed' end
+    local dest = util.join(dir, grid_cell_name(stem, c.row, c.col, rows, cols) .. '.' .. format)
+    local ok, werr = util.write_file(dest, out)
+    if not ok then return written, werr end
+    written = written + 1
+  end
+  return written, nil
+end
+
+--- `:Wc3ImageGridCut [files...]`: cut picture sheets into cells in
+--- `<stem>_cells/` beside each. `given` ({grid='guess'|{ox,cw,oy,ch},
+--- format=, skip=, overwrite=}) skips the dialogs (the tests);
+--- returns {written=, sheets=, failed=} when it runs synchronously.
+function M.grid_cut(files_arg, given)
+  given = given or {}
+  local inputs = files_arg
+  if not inputs or #inputs == 0 then
+    local p = current_path()
+    inputs = p and { p } or {}
+  end
+  local files = grid_collect(inputs)
+  if #files == 0 then
+    return util.notify('WC3: pick sheets of pictures, or folders of them, to cut into cells.',
+      vim.log.levels.WARN)
+  end
+  local function run_with(grid, format, overwrite)
+    _ = overwrite -- the prompt already settled it, above
+    local written, sheets, failed = 0, {}, {}
+    local skip = given.skip ~= false
+    for _, file in ipairs(files) do
+      local n, err = grid_cut_sheet(file, grid, format, skip)
+      written = written + n
+      if err then
+        failed[#failed + 1] = util.basename(file) .. ': ' .. tostring(err)
+      else
+        sheets[#sheets + 1] = file
+      end
+    end
+    local said = ('WC3: %d cells of %d sheet%s written'):format(
+      written, #sheets, #sheets == 1 and '' or 's')
+    if #failed > 0 then
+      util.error(said .. ('; %d failed: %s'):format(#failed, table.concat(failed, '; ')))
+    else
+      util.info(said)
+    end
+    return { written = written, sheets = sheets, failed = failed }
+  end
+  local function proceed(grid, format)
+    if given.overwrite ~= nil then
+      return run_with(grid, format, given.overwrite)
+    end
+    local any_existing = false
+    for _, file in ipairs(files) do
+      local stem = util.basename(file):gsub('%.[^%./]+$', '')
+      local dir = util.join(util.dirname(file), stem .. '_cells')
+      local handle = vim.uv.fs_scandir(dir)
+      if handle and vim.uv.fs_scandir_next(handle) ~= nil then
+        any_existing = true
+        break
+      end
+    end
+    if not any_existing then return run_with(grid, format, true) end
+    local result = nil
+    vim.ui.select({ 'Write Over', 'Cancel' }, {
+      prompt = 'Cell folders have files already. Cells of the same names are written over; the others kept.',
+    }, function(picked)
+      if picked == 'Write Over' then result = run_with(grid, format, true) end
+    end)
+    return result
+  end
+  if given.grid and given.format then
+    return proceed(given.grid, given.format)
+  end
+  local last = grid_load_last()
+  local items = { { label = "Guess Each One's", grid = 'guess' } }
+  if last then
+    items[#items + 1] = {
+      label = ('The Last One: %dx%d from %d, %d'):format(last.cw, last.ch, last.ox, last.oy),
+      grid = last,
+    }
+  end
+  items[#items + 1] = { label = 'Type One…', grid = 'type' }
+  local title = #files == 1 and util.basename(files[1]) or (#files .. ' sheets')
+  vim.ui.select(items, { prompt = 'Cut ' .. title .. ' into cells' }, function(picked)
+    if not picked then return end
+    local function ask_format(grid)
+      vim.ui.select({ 'png', 'blp', 'tga' }, { prompt = "The cells' format" }, function(fmt)
+        if fmt then proceed(grid, fmt) end
+      end)
+    end
+    if picked.grid ~= 'type' then
+      ask_format(picked.grid)
+      return
+    end
+    vim.ui.input({
+      prompt = 'X offset, cell width, Y offset, cell height (pixels): ',
+      default = last and ('%d, %d, %d, %d'):format(last.ox, last.cw, last.oy, last.ch)
+        or '0, 64, 0, 64',
+    }, function(typed)
+      if not typed then return end
+      local nums = {}
+      for n in typed:gmatch('%d+') do nums[#nums + 1] = tonumber(n) end
+      if #nums ~= 4 or nums[2] < 1 or nums[4] < 1 then
+        return util.notify('WC3: four numbers: 0, 64, 0, 64', vim.log.levels.WARN)
+      end
+      local g = { ox = nums[1], cw = nums[2], oy = nums[3], ch = nums[4] }
+      grid_save_last(g)
+      ask_format(g)
+    end)
+  end)
+end
+
 function M.model_convert()
   local path = current_path()
   if not path then return util.notify('WC3: open a model first.') end

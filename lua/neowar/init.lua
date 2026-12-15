@@ -73,6 +73,8 @@ local function register_commands()
   end, { nargs = '*', complete = 'file', desc = 'neowar: convert images to BLP/PNG/JPEG/TGA' })
   cmd('Wc3ImageInfo', function() commands.image_info() end, { desc = 'neowar: image format/mips info' })
   cmd('Wc3PreviewImage', function() commands.preview_image() end, { desc = 'neowar: preview the image' })
+  cmd('Wc3ImageGridCut', function(a) commands.grid_cut(a.fargs) end,
+    { nargs = '*', complete = 'file', desc = 'neowar: cut a picture sheet into cells' })
   cmd('Wc3Hex', function(a) commands.hex(path_arg(a)) end,
     { nargs = '?', complete = 'file', desc = 'neowar: open a file in a hex buffer (xxd)' })
   cmd('Wc3SaveAs', function(a) commands.save_as(first_arg(a)) end,
