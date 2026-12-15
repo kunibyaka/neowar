@@ -1,0 +1,75 @@
+-- `:checkhealth neowar`
+
+local M = {}
+
+function M.check()
+  local server = require('neowar.server')
+  local util = require('neowar.util')
+  vim.health.start('neowar')
+
+  local bin, reason = server.find_bin()
+  if bin then
+    vim.health.ok(('wc3 server binary: %s (%s)'):format(bin.path, bin.mode))
+  else
+    vim.health.error('no wc3 server binary: ' .. (reason or ''),
+      { 'Set neowar bin in setup(), $WC3_BIN, or :Wc3BuildServer (needs cargo + cmake)' })
+  end
+
+  local cli, cli_reason = server.find_cli()
+  if cli then
+    vim.health.ok('wc3 CLI binary: ' .. cli)
+    local out = vim.fn.system({ cli, 'version' })
+    if vim.v.shell_error == 0 then
+      vim.health.info(out:gsub('%s+$', ''))
+    else
+      vim.health.warn('`wc3 version` failed: ' .. (out:gsub('%s+$', '')))
+    end
+  else
+    vim.health.warn('no full wc3 CLI (build/test need it): ' .. (cli_reason or ''),
+      { 'Run :Wc3BuildServer, needs cargo + cmake' })
+  end
+
+  if vim.fn.executable('xxd') == 1 then
+    vim.health.ok('xxd (for :Wc3Hex)')
+  else
+    vim.health.warn(':Wc3Hex needs xxd')
+  end
+
+  if vim.fn.executable('curl') == 1 then
+    vim.health.ok('curl (for warraft.org declarations)')
+  else
+    vim.health.warn('curl not found: declaration docs on hover unavailable')
+  end
+
+  local manifest_path = util.manifest_of(vim.uv.cwd())
+  if manifest_path then
+    local text = util.read_file(manifest_path) or ''
+    local games = require('neowar.manifest').get(text, 'project', 'game')
+    local names = {}
+    for _, raw in ipairs(games) do
+      local g = require('neowar.manifest').unvalue(raw)
+      local resolved = g
+      if g:sub(1, 1) ~= '/' and not g:match('^%a:') then
+        resolved = util.join(util.dirname(manifest_path), g)
+      end
+      names[#names + 1] = resolved .. (util.is_game_dir(resolved) and ' (a game folder)' or ' (NOT a game folder)')
+    end
+    vim.health.info('project of cwd: ' .. manifest_path)
+    if #names > 0 then
+      for _, n in ipairs(names) do vim.health.info('  game=' .. n) end
+    else
+      vim.health.warn('  no [project] game= (name checks need the game\'s files)',
+        { ':Wc3ChooseGame' })
+    end
+  else
+    vim.health.info('no wc3.bni above the cwd (files outside a project use defaults)')
+  end
+
+  if server.is_running() then
+    vim.health.ok('wc3 server is running')
+  else
+    vim.health.info('wc3 server not started yet (starts on the first supported buffer)')
+  end
+end
+
+return M

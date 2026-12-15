@@ -1,0 +1,162 @@
+-- neowar: Warcraft III map development in Neovim, over the same
+-- `wc3` binary and project model as WarRaft's VS Code extension
+-- (WarRaft/wc3-rs). Language logic lives in `wc3 server`; this plugin
+-- is its Neovim shell: filetypes, binary-files-as-text buffers, an
+-- in-process LSP translator, and `:Wc3*` commands.
+
+local M = {}
+
+local attached = {}
+
+local function attach(buf)
+  if attached[buf] then return end
+  if not vim.api.nvim_buf_is_valid(buf) or not vim.api.nvim_buf_is_loaded(buf) then
+    return
+  end
+  if vim.b[buf].neowar_read_error or vim.b[buf].neowar_map_page then return end
+  local ft = vim.bo[buf].filetype
+  if not require('neowar.lang').supported(ft) then return end
+  attached[buf] = true
+  require('neowar.lsp').start_client(buf)
+end
+
+local function register_commands()
+  local commands = require('neowar.commands')
+  local function cmd(name, fn, opts)
+    opts = opts or {}
+    if not opts.desc then opts.desc = 'neowar: ' .. name end
+    vim.api.nvim_create_user_command(name, fn, opts)
+  end
+  local function path_arg(a)
+    return a and a.args ~= '' and { path = vim.fn.expand(a.args) } or nil
+  end
+  local function first_arg(a)
+    return a and a.fargs and a.fargs[1] or nil
+  end
+
+  cmd('Wc3Build', function(a) commands.build(first_arg(a) and nil or nil, a.args ~= '' and a.args or nil) end,
+    { nargs = '?', desc = 'neowar: build the map ([name])' })
+  cmd('Wc3TestMap', function(a) commands.test_map(first_arg(a)) end,
+    { nargs = '?', desc = 'neowar: build and run the map in the game' })
+  cmd('Wc3ProjectInfo', function(a) commands.project_info(first_arg(a)) end,
+    { nargs = '?', desc = 'neowar: project settings and Test Map state' })
+  cmd('Wc3ProjectSettings', function(a) commands.project_info(first_arg(a)) end,
+    { nargs = '?', desc = 'neowar: project settings and Test Map state' })
+  cmd('Wc3AllSettings', function(a) commands.all_settings(first_arg(a)) end,
+    { nargs = '?', desc = 'neowar: wc3.bni with every setting (read-only)' })
+  cmd('Wc3ChooseGame', function(a) commands.choose_game(first_arg(a)) end,
+    { nargs = '?', desc = "neowar: choose the project's game folder" })
+  cmd('Wc3Fix', function() commands.fix() end, { desc = 'neowar: Fix (what has one meaning)' })
+  cmd('Wc3ExpandMacros', function() commands.expand_macros() end,
+    { desc = 'neowar: the file as its textmacros make it' })
+  cmd('Wc3ShowJass', function() commands.show_jass() end, { desc = "neowar: a trigger as JASS" })
+  cmd('Wc3ShowLua', function() commands.show_lua() end, { desc = "neowar: a trigger as Lua" })
+  cmd('Wc3ShowAngelScript', function() commands.show_angelscript() end,
+    { desc = 'neowar: a trigger as AngelScript' })
+  cmd('Wc3Split', function() commands.split() end, { desc = 'neowar: split a .j into files' })
+  cmd('Wc3ModelConvert', function() commands.model_convert() end,
+    { desc = 'neowar: convert a model MDX <-> MDL' })
+  cmd('Wc3ImageConvert', function(a)
+    local format, quality, files = nil, nil, {}
+    for _, f in ipairs(a.fargs) do
+      if f:match('^quality=%d+$') then
+        quality = tonumber(f:sub(9))
+      elseif not format and f:match('^(blp|png|jpg|jpeg|tga)$') then
+        format = f == 'jpeg' and 'jpg' or f
+      else
+        files[#files + 1] = f
+      end
+    end
+    commands.image_convert({ format = format, quality = quality, files = files })
+  end, { nargs = '*', complete = 'file', desc = 'neowar: convert images to BLP/PNG/JPEG/TGA' })
+  cmd('Wc3ImageInfo', function() commands.image_info() end, { desc = 'neowar: image format/mips info' })
+  cmd('Wc3PreviewImage', function() commands.preview_image() end, { desc = 'neowar: preview the image' })
+  cmd('Wc3Hex', function(a) commands.hex(path_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: open a file in a hex buffer (xxd)' })
+  cmd('Wc3NewProject', function(a) commands.new_project(path_arg(a)) end,
+    { nargs = '?', complete = 'dir', desc = 'neowar: new project in a folder' })
+  cmd('Wc3NewProjectFromMap', function(a) commands.new_project_from_map(path_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: new project from a .w3x/.w3m' })
+  cmd('Wc3MapInfo', function(a) commands.map_info(path_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: a map\'s info' })
+  cmd('Wc3MapRestoreNames', function(a)
+    commands.map_restore_names({ path = path_arg(a) and path_arg(a).path, deep = a.bang })
+  end, { nargs = '?', bang = true, complete = 'file', desc = 'neowar: restore a map\'s (listfile) names' })
+  cmd('Wc3MapToFolder', function(a) commands.map_to_folder(path_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: convert a map to a folder project' })
+  cmd('Wc3MapFiles', function(a) commands.map_files(path_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: list and open a map\'s files' })
+  cmd('Wc3Maps', function() commands.maps() end, { desc = 'neowar: projects and maps under here' })
+  cmd('Wc3AssetPlan', function(a) commands.asset_plan(path_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: what publishing an asset uploads' })
+  cmd('Wc3DeclarationsCheck', function() commands.declarations_check() end,
+    { desc = "neowar: check the game's declarations at warraft.org" })
+  cmd('Wc3ServerLog', function() commands.server_log() end, { desc = 'neowar: the server\'s log' })
+  cmd('Wc3ServerStatus', function() commands.server_status() end, { desc = 'neowar: what the server is busy with' })
+  cmd('Wc3RestartServer', function() commands.restart_server() end, { desc = 'neowar: restart wc3 server' })
+  cmd('Wc3RootsChanged', function() commands.roots_changed() end, { desc = 'neowar: re-send the workspace roots' })
+  cmd('Wc3BuildServer', function(a) commands.build_server(path_arg(a)) end,
+    { nargs = '?', complete = 'dir', desc = 'neowar: build wc3 from source (aarch64)' })
+  cmd('Wc3McpConfig', function() commands.mcp_config() end, { desc = 'neowar: .mcp.json for `wc3 mcp`' })
+  cmd('Wc3Txt2Preview', function() commands.txt2_preview() end,
+    { desc = 'neowar: preview a .txt2 as HTML in the browser' })
+  cmd('Wc3TriggerView', function() commands.trigger_view() end, { desc = 'neowar: visual trigger editor (phase 2)' })
+  cmd('Wc3SlkTable', function() commands.slk_table() end, { desc = 'neowar: SLK table editor (phase 2)' })
+  cmd('Wc3Storage', function() commands.storage() end, { desc = "neowar: explore the game's files (phase 2)" })
+  cmd('Wc3WorldEditor', function() commands.world_editor() end, { desc = 'neowar: World Editor (phase 2/external)' })
+  cmd('Wc3ModelViewer', function() commands.model_viewer() end, { desc = 'neowar: model viewer (phase 2/external)' })
+  cmd('Wc3Publish', function() commands.publish() end, { desc = 'neowar: publish to WarRaft (phase 2)' })
+  cmd('Wc3PublishAsset', function() commands.publish_asset() end, { desc = 'neowar: publish an asset (phase 2)' })
+end
+
+local done = false
+
+--- @param user table|nil see `neowar.config`
+function M.setup(user)
+  local config = require('neowar.config')
+  config.apply(user)
+  if done then return M end
+  done = true
+
+  require('neowar.lang').register_filetypes()
+  require('neowar.lsp').wire()
+  require('neowar.objects').register()
+  require('neowar.commands').register_hex_autocmd()
+  register_commands()
+
+  local group = vim.api.nvim_create_augroup('neowar', { clear = true })
+  vim.api.nvim_create_autocmd({ 'BufReadPost', 'FileType' }, {
+    group = group,
+    callback = function(ev) attach(ev.buf) end,
+  })
+  vim.api.nvim_create_autocmd('BufWipeout', {
+    group = group,
+    callback = function(ev) attached[ev.buf] = nil end,
+  })
+  -- Workspace folders changed: re-send roots (the server reloads).
+  local refresh = require('neowar.util').debounce(300, function()
+    require('neowar.lsp').refresh_roots()
+  end)
+  vim.api.nvim_create_autocmd('DirChanged', { group = group, callback = refresh })
+
+  -- Attach buffers already open.
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(buf) then attach(buf) end
+  end
+
+  if not config.get().lazy then
+    local ok, reason = require('neowar.server').ensure()
+    if not ok then
+      require('neowar.util').error('neowar: ' .. (reason or 'cannot start wc3 server'))
+    end
+  end
+  return M
+end
+
+M.config = require('neowar.config')
+M.lsp = require('neowar.lsp')
+M.server = require('neowar.server')
+M.commands = require('neowar.commands')
+M._attached = attached
+
+return M

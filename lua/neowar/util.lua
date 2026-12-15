@@ -1,0 +1,234 @@
+-- Small shared helpers: logging, floating windows, scratch buffers,
+-- URI <-> id conversions (mirroring `extension.js`: `idOf`/`uriOf`).
+
+local M = {}
+
+local function cfg()
+  return require('neowar.config').get()
+end
+
+function M.notify(msg, level)
+  level = level or cfg().log_level
+  if level == nil then level = vim.log.levels.WARN end
+  -- Notifications from autocmds (BufReadCmd) must never abort the
+  -- command that triggered them, so fail soft and retry scheduled.
+  local ok = pcall(vim.notify, msg, level, { title = 'neowar' })
+  if not ok then
+    vim.schedule(function() pcall(vim.notify, msg, level, { title = 'neowar' }) end)
+  end
+end
+
+function M.error(msg)
+  M.notify(msg, vim.log.levels.ERROR)
+end
+
+function M.info(msg)
+  M.notify(msg, vim.log.levels.INFO)
+end
+
+--- Magic-free glob-ish suffix test (Lua patterns, case-insensitive ext).
+function M.has_ext(path, ext)
+  return path:sub(-(#ext + 1)):lower() == ('.' .. ext:lower())
+end
+
+function M.ext_of(path)
+  local e = path:match('%.([^%.%/%\\]+)$')
+  return e and e:lower() or ''
+end
+
+function M.basename(path)
+  return (path:gsub('[\\/]+$', ''):match('[^\\/]*$'))
+end
+
+function M.dirname(path)
+  local d = path:match('^(.*)[\\/][^\\/]*$')
+  return d and d ~= '' and d or '/'
+end
+
+--- Join with `/` (paths in this plugin are POSIX on every platform the
+--- server's protocol cares about; Windows paths pass through untouched
+--- where a real filesystem call needs them).
+function M.join(...)
+  local parts = {}
+  for _, p in ipairs({ ... }) do
+    if p and p ~= '' then parts[#parts + 1] = p end
+  end
+  local out = table.concat(parts, '/')
+  return (out:gsub('([^:/])//+', '%1/'))
+end
+
+--- Is `dir` a Warcraft III game folder (1.26a archives or Reforged)?
+--- Mirrors `isGame` in `project-new.js`.
+function M.is_game_dir(dir)
+  if not dir or dir == '' then return false end
+  local names = {}
+  local ok, fs = pcall(vim.uv.fs_scandir, dir)
+  if not ok or not fs then return false end
+  while true do
+    local name = vim.uv.fs_scandir_next(fs)
+    if not name then break end
+    names[name:lower()] = true
+  end
+  return names['war3.mpq'] or names['war3x.mpq'] or names['war3patch.mpq']
+    or names['.build.info'] or names['war3.exe'] or names['game.dll']
+end
+
+--- The nearest `wc3.bni` in `start` (a file or folder) or above it.
+function M.manifest_of(start)
+  local dir = start
+  local stat = vim.uv.fs_stat(dir)
+  if not (stat and stat.type == 'directory') then
+    dir = M.dirname(dir)
+  end
+  while dir and dir ~= '' do
+    local candidate = M.join(dir, 'wc3.bni')
+    if vim.uv.fs_stat(candidate) then return candidate end
+    local parent = M.dirname(dir)
+    if parent == dir then break end
+    dir = parent
+  end
+  return nil
+end
+
+--- Archives a path can lead into: maps and the game's `.mpq`s.
+local MAP_NAME = vim.regex('\\.(w3[xm]|mpq)$')
+
+--- The map (or game `.mpq`) a path inside one is in: the nearest folder
+--- above it named like an archive that's a file on disk. Nil if none.
+function M.map_of(file)
+  local dir = M.dirname(file)
+  while dir ~= M.dirname(dir) do
+    if MAP_NAME:match_str(dir) then
+      local st = vim.uv.fs_stat(dir)
+      if st and st.type == 'file' then return dir end
+    end
+    dir = M.dirname(dir)
+  end
+  return nil
+end
+
+function M.in_map(file)
+  return M.map_of(file) ~= nil
+end
+
+--- A protocol document id for a buffer name (URI):
+--- - `file:///abs/x.j`            -> `/abs/x.j`
+--- - `wc3map:///abs/m.w3x/inner`  -> `/abs/m.w3x/inner` (a path in a map)
+--- - `wc3obj:///abs/f.w3a`        -> `wc3obj:///abs/f.w3a` (the text form)
+--- - anything else                -> the URI itself
+--- The path the server finds the project through (`file` on Open):
+--- the real path for file/wc3map/wc3obj, '' otherwise.
+function M.id_and_path(uri)
+  if uri:sub(1, 7) == 'file://' then
+    local path = vim.uri_to_fname(uri)
+    return path, path
+  elseif uri:sub(1, 9) == 'wc3map://' then
+    local path = uri:sub(10) -- strip 'wc3map://', leaving '/abs/...'
+    if path:sub(1, 2) == '//' then path = path:sub(2) end
+    return path, path
+  elseif uri:sub(1, 9) == 'wc3obj://' then
+    local path = uri:sub(10)
+    if path:sub(1, 2) == '//' then path = path:sub(2) end
+    return uri, path
+  end
+  return uri, ''
+end
+
+--- The URI for a protocol id (reverse of `id_of`).
+function M.uri_of(id)
+  if id:sub(1, 9) == 'wc3obj://' or id:sub(1, 9) == 'wc3game://'
+    or id:sub(1, 7) == 'wc3map://' then
+    return id
+  end
+  if id:sub(1, 1) ~= '/' and not id:match('^%a:\\') and not id:match('^%a:/') then
+    return id -- an untitled-style URI, never an absolute path
+  end
+  if M.in_map(id) then
+    return 'wc3map://' .. id
+  end
+  return vim.uri_from_fname(id)
+end
+
+--- A scratch (side) buffer showing `text`, named `name`, filetype `ft`.
+--- Read-only when `readonly`. Returns the buffer number.
+function M.scratch(name, text, ft, readonly)
+  local buf = vim.fn.bufnr(name)
+  if buf == -1 then
+    buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_name(buf, name)
+  end
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(text:gsub('\r\n', '\n'), '\n', { plain = true }))
+  if ft then vim.bo[buf].filetype = ft end
+  vim.bo[buf].modifiable = not readonly
+  vim.bo[buf].readonly = readonly and true or false
+  vim.bo[buf].buftype = 'nofile'
+  vim.bo[buf].swapfile = false
+  return buf
+end
+
+--- Show `lines` in a floating window; returns the window id.
+function M.float(lines, opts)
+  opts = opts or {}
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].buftype = 'nofile'
+  vim.bo[buf].swapfile = false
+  vim.bo[buf].modifiable = false
+  if opts.filetype then vim.bo[buf].filetype = opts.filetype end
+  local width = opts.width or 0
+  if width == 0 then
+    width = 0
+    for _, l in ipairs(lines) do width = math.max(width, #l) end
+    width = math.min(math.max(width + 2, 20), math.floor(vim.o.columns * 0.9))
+  end
+  local height = math.min(#lines, math.floor(vim.o.lines * 0.8))
+  local win = vim.api.nvim_open_win(buf, opts.enter or false, {
+    relative = 'editor',
+    width = width,
+    height = math.max(height, 1),
+    row = math.floor((vim.o.lines - height) / 2),
+    col = math.floor((vim.o.columns - width) / 2),
+    border = opts.border or 'rounded',
+    title = opts.title,
+    title_pos = 'left',
+  })
+  vim.keymap.set('n', 'q', function()
+    if vim.api.nvim_win_is_valid(win) then vim.api.nvim_win_close(win, true) end
+  end, { buffer = buf, nowait = true, silent = true })
+  return win, buf
+end
+
+--- Read a whole file as bytes. Nil + error message on failure.
+function M.read_file(path)
+  local f = io.open(path, 'rb')
+  if not f then return nil, 'cannot open ' .. path end
+  local data = f:read('*a')
+  f:close()
+  return data
+end
+
+--- Write bytes to a file (creating parent folders). True, or nil+error.
+function M.write_file(path, data)
+  local dir = M.dirname(path)
+  vim.fn.mkdir(dir, 'p')
+  local f = io.open(path, 'wb')
+  if not f then return nil, 'cannot write ' .. path end
+  f:write(data)
+  f:close()
+  return true
+end
+
+--- Debounce helper: returns a function that runs `fn` once, `ms` after
+--- the last call (any arguments are dropped; capture via closure).
+function M.debounce(ms, fn)
+  local timer = vim.uv.new_timer()
+  return function()
+    timer:stop()
+    timer:start(ms, 0, function()
+      vim.schedule(fn)
+    end)
+  end
+end
+
+return M

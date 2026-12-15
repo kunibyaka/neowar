@@ -1,0 +1,1346 @@
+-- The `:Wc3*` commands. Each mirrors the VS Code command of the same
+-- name in `extension.js` (and friends), adapted to buffers/floats/
+-- terminals. Visual editors that have no terminal form (World
+-- Editor, model viewer, UI editor, console) are phase-2 stubs that
+-- say so; the text forms below cover their files.
+
+local util = require('neowar.util')
+local server = require('neowar.server')
+local protocol = require('neowar.protocol')
+local project = require('neowar.project')
+local manifest = require('neowar.manifest')
+
+local M = {}
+
+local Q = protocol.QUERY
+
+local function cfg()
+  return require('neowar.config').get()
+end
+
+local function current_path()
+  local name = vim.api.nvim_buf_get_name(0)
+  local _, path = util.id_and_path(name)
+  return path ~= '' and path or nil, name
+end
+
+local function current_id()
+  local name = vim.api.nvim_buf_get_name(0)
+  return (util.id_and_path(name))
+end
+
+-- ------------------------------------------------------------ log buffer
+
+local function log_buffer(title)
+  local name = 'wc3log://' .. title:gsub('[^%w]+', '-')
+  local buf = vim.fn.bufnr(name)
+  if buf == -1 then
+    buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_name(buf, name)
+  end
+  vim.bo[buf].buftype = 'nofile'
+  vim.bo[buf].swapfile = false
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, {})
+  M._log_buf = buf
+  return buf
+end
+
+local function log_append(buf, text)
+  if text == nil or text == '' then return end
+  vim.schedule(function()
+    if not vim.api.nvim_buf_is_valid(buf) then return end
+    local lines = vim.split(text, '\n', { plain = true })
+    if lines[#lines] == '' then lines[#lines] = nil end
+    vim.bo[buf].modifiable = true
+    vim.api.nvim_buf_set_lines(buf, -1, -1, false, lines)
+    vim.bo[buf].modified = false
+  end)
+end
+
+local function show_log(buf)
+  local win = vim.fn.bufwinid(buf)
+  if win ~= -1 then
+    vim.api.nvim_set_current_win(win)
+    return
+  end
+  vim.cmd('split')
+  vim.api.nvim_win_set_buf(0, buf)
+  vim.cmd('wincmd J')
+  vim.cmd('resize 12')
+end
+
+--- Run the CLI streaming into a log buffer. `cb(result)` at the end.
+local function run_streaming(args, opts, cb)
+  opts = opts or {}
+  local bin = opts.bin or server.find_cli()
+  if not bin then
+    local buf = log_buffer(opts.title or 'wc3')
+    log_append(buf, 'no wc3 CLI binary (see :Wc3BuildServer)\n')
+    return cb and cb({ code = -1, out = '', err = 'no cli' })
+  end
+  local buf = opts.log_buf or log_buffer(opts.title or 'wc3')
+  if opts.show ~= false then show_log(buf) end
+  log_append(buf, '> ' .. bin .. ' ' .. table.concat(args, ' ') .. '\n')
+  local out_chunks, err_chunks = {}, {}
+  vim.system(vim.list_extend({ bin }, args), {
+    cwd = opts.cwd,
+    stdin = opts.input,
+    text = true,
+    stdout = function(_, data)
+      if data then
+        out_chunks[#out_chunks + 1] = data
+        log_append(buf, data)
+      end
+    end,
+    stderr = function(_, data)
+      if data then
+        err_chunks[#err_chunks + 1] = data
+        log_append(buf, data)
+      end
+    end,
+  }, function(result)
+    vim.schedule(function()
+      if cb then
+        cb({
+          code = result.code,
+          out = table.concat(out_chunks),
+          err = table.concat(err_chunks),
+        })
+      end
+    end)
+  end)
+  return buf
+end
+
+-- ------------------------------------------------------------ build/test
+
+local building = false
+
+function M.build(arg, name)
+  project.pick_manifest(arg, 'Build the map of which project?', function(manifest_path)
+    if not manifest_path then return end
+    local root = util.dirname(manifest_path)
+    local buf = vim.fn.bufnr(manifest_path)
+    local text
+    if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
+      text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+    else
+      text = util.read_file(manifest_path) or ''
+    end
+    local builds = manifest.builds_of(text)
+    local function run(build_name)
+      if building then return util.notify('WC3: a build is running.', vim.log.levels.WARN) end
+      project.save_files(root)
+      building = true
+      local args = { 'build', '--project', root }
+      if build_name and build_name ~= '' then args[#args + 1] = build_name end
+      run_streaming(args, { cwd = root, title = 'WC3 Build' }, function(result)
+        building = false
+        local log = table.concat({ result.out or '', result.err or '' }, '')
+        if result.code == 2 then
+          local n = 0
+          for _ in log:gmatch('^error: ', true) do n = n + 1 end
+          util.error(('WC3: built, with %d error%s in its script; see the WC3 Build buffer')
+            :format(n, n == 1 and '' or 's'))
+        elseif result.code == 0 then
+          local built = (result.out or ''):match('^[^:]+: (.+?) %(')
+          util.info('WC3: built ' .. (built or root))
+        else
+          util.error('WC3: the build failed; see the WC3 Build buffer.')
+        end
+      end)
+    end
+    if name == nil and #builds > 1 then
+      local has_default = false
+      local labels = {}
+      for _, b in ipairs(builds) do
+        if b.name == '' then has_default = true end
+        labels[#labels + 1] = b.name ~= '' and b.name or '(default)'
+      end
+      if not has_default then
+        return vim.ui.select(labels, { prompt = 'Build which of ' .. root .. '?' }, function(picked)
+          if picked then run(picked == '(default)' and '' or picked) end
+        end)
+      end
+    end
+    run(name)
+  end)
+end
+
+function M.test_map(arg)
+  project.pick_manifest(arg, 'Test the map of which project?', function(manifest_path)
+    if not manifest_path then return end
+    local root = util.dirname(manifest_path)
+    if building then return util.notify('WC3: a build is running.', vim.log.levels.WARN) end
+    project.save_files(root)
+    local text = util.read_file(manifest_path) or ''
+    project.settings_of(root, text, function(settings, err)
+      if err then return util.error('WC3: ' .. err) end
+      local status = settings.test or {}
+      if not status.game then
+        return vim.ui.select({ 'Choose Folder…' }, {
+          prompt = 'WC3: Test Map needs the Warcraft III folder: 1.26a (War3.exe, Game.dll) or Reforged.',
+        }, function(choice)
+          if choice then
+            project.choose_game(manifest_path, function(written)
+              if written then M.test_map(manifest_path) end
+            end)
+          end
+        end)
+      end
+      if status.error then
+        return vim.ui.select({ 'Choose Another Folder…', 'Cancel' }, {
+          prompt = 'WC3: Test Map: ' .. status.error,
+        }, function(choice)
+          if choice == 'Choose Another Folder…' then
+            project.choose_game(manifest_path, function() end)
+          end
+        end)
+      end
+      building = true
+      local bin = server.find_cli()
+      if not bin then
+        building = false
+        return util.error('WC3: no wc3 CLI binary (see :Wc3BuildServer)')
+      end
+      -- Built and copied, not started: what starts the game, as JSON;
+      -- the game then runs in its own floating terminal.
+      vim.system({ bin, 'test', '--project', root, '--no-start' }, {
+        cwd = root, text = true,
+      }, function(result)
+        vim.schedule(function()
+          building = false
+          if result.code ~= 0 then
+            local first = (result.stderr or ''):match('error: (.*)')
+            return util.error('WC3: Test Map: ' .. (first or 'see :Wc3Log'))
+          end
+          local ok, launch = pcall(vim.json.decode, result.stdout or '')
+          if not ok or type(launch) ~= 'table' or not launch.program then
+            return util.info('WC3 Test Map: ' .. (result.stdout or ''))
+          end
+          local buf = vim.api.nvim_create_buf(false, true)
+          vim.bo[buf].buftype = 'terminal'
+          local win = vim.api.nvim_open_win(buf, true, {
+            relative = 'editor', width = math.floor(vim.o.columns * 0.9),
+            height = math.floor(vim.o.lines * 0.8),
+            row = math.floor(vim.o.lines * 0.1), col = math.floor(vim.o.columns * 0.05),
+            border = 'rounded', title = 'Warcraft III', title_pos = 'left',
+          })
+          local cmd = vim.list_extend({ launch.program }, launch.args or {})
+          vim.fn.termopen(cmd, { cwd = launch.cwd })
+          vim.api.nvim_create_autocmd('TermClose', {
+            buffer = buf,
+            callback = function()
+              if vim.api.nvim_win_is_valid(win) then
+                pcall(vim.api.nvim_win_close, win, true)
+              end
+            end,
+          })
+          util.info('WC3 Test Map: ' .. (launch.done or ''))
+        end)
+      end)
+    end)
+  end)
+end
+
+-- ------------------------------------------------------------ settings
+
+local function manifest_text(path)
+  local buf = vim.fn.bufnr(path)
+  if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
+    return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+  end
+  return util.read_file(path) or ''
+end
+
+function M.project_info(arg)
+  project.pick_manifest(arg, "The settings of which project?", function(manifest_path)
+    if not manifest_path then return end
+    local root = util.dirname(manifest_path)
+    project.settings_of(root, manifest_text(manifest_path), function(settings, err)
+      if err then return util.error('WC3: ' .. err) end
+      local test = settings.test or {}
+      local lines = {
+        'Project: ' .. root,
+        '',
+        'Test Map:',
+        '  game:    ' .. tostring(test.game or '(none — choose one with :Wc3ChooseGame)'),
+        '  version: ' .. tostring(test.version or '?'),
+        '  reforged:' .. tostring(test.reforged),
+        '  runner:  ' .. tostring(test.runner or ''),
+        '  launch:  ' .. tostring(test.launch or ''),
+        '  wc3-run: ' .. tostring(test.wc3Run or '(not found)')
+          .. (test.wc3RunKnows and '' or ' (does not know this Game.dll)'),
+      }
+      if test.error then lines[#lines + 1] = '  error:   ' .. test.error end
+      lines[#lines + 1] = ''
+      lines[#lines + 1] = 'Sections (wc3 settings):'
+      for _, s in ipairs(settings.sections or {}) do
+        lines[#lines + 1] = '  [' .. (s.name or '?') .. ']'
+      end
+      util.float(lines, { title = 'WC3: Project', filetype = 'text' })
+    end)
+  end)
+end
+
+local allsettings = {} -- manifest path -> view buffer name
+
+function M.all_settings(arg)
+  project.pick_manifest(arg, 'All the settings of which project?', function(manifest_path)
+    if not manifest_path then return end
+    local root = util.dirname(manifest_path)
+    local uri = require('neowar.lsp').ALLSETTINGS_SCHEME .. manifest_path
+    local function regenerate()
+      project.settings_of(root, manifest_text(manifest_path), function(settings, err)
+        local buf = vim.fn.bufnr(uri)
+        if buf == -1 then return end
+        if err or not settings or not settings.full then
+          util.scratch(uri, '// ' .. (err or 'wc3 settings failed') .. '\n', 'bni', true)
+          return
+        end
+        local full = settings.full
+        local b = util.scratch(uri, full.text or '', 'bni', true)
+        require('neowar.lsp').set_allsettings_hints(uri, full.hints or {})
+        -- Ensure the LSP shim tracks it (inlay hints/completion of bni).
+        require('neowar.lsp').start_client(b)
+        vim.bo[b].modified = false
+      end)
+    end
+    local buf = util.scratch(uri, '// loading…\n', 'bni', true)
+    allsettings[manifest_path] = uri
+    vim.cmd('split')
+    vim.api.nvim_win_set_buf(0, buf)
+    regenerate()
+    -- Follows the manifest's text as typed (debounced).
+    local ev = manifest_path
+    M._allsettings_follow = M._allsettings_follow or {}
+    if not M._allsettings_follow[ev] then
+      M._allsettings_follow[ev] = true
+      local refresh = util.debounce(300, regenerate)
+      vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI' }, {
+        callback = function(a)
+          local n = vim.api.nvim_buf_get_name(a.buf)
+          local _, p = util.id_and_path(n)
+          if p == manifest_path and allsettings[manifest_path] then refresh() end
+        end,
+      })
+    end
+  end)
+end
+
+function M.choose_game(arg)
+  project.pick_manifest(arg, "The settings of which project?", function(manifest_path)
+    if manifest_path then project.choose_game(manifest_path, function() end) end
+  end)
+end
+
+-- ------------------------------------------------------------ code views
+
+local function tracked_scratch_refresh(source_uri, view_uri, query_kind, ft, readonly)
+  -- Re-query on source changes (debounced), following the cursor's
+  -- trigger for the shown views.
+  local key = source_uri .. '|' .. view_uri
+  if M._views and M._views[key] then return end
+  M._views = M._views or {}
+  M._views[key] = true
+  local refresh = util.debounce(300, function()
+    local sbuf = vim.fn.bufnr(source_uri)
+    local vbuf = vim.fn.bufnr(view_uri)
+    if sbuf == -1 or vbuf == -1 then return end
+    local id = select(1, util.id_and_path(source_uri))
+    local wins = vim.fn.win_findbuf(sbuf)
+    local pos = (wins[1] and vim.api.nvim_win_is_valid(wins[1]))
+      and vim.api.nvim_win_get_cursor(wins[1]) or { 1, 0 }
+    server.query(query_kind, id, pos[1] - 1, pos[2], '', nil, function(answer)
+      if answer and answer.text then
+        local text = answer.text
+        local cur = vim.api.nvim_buf_get_lines(vbuf, 0, -1, false)
+        local new = vim.split(text:gsub('\r\n', '\n'), '\n', { plain = true })
+        -- Compare ignoring a trailing empty line difference.
+        if table.concat(cur, '\n') ~= table.concat(new, '\n') then
+          vim.bo[vbuf].modifiable = true
+          vim.api.nvim_buf_set_lines(vbuf, 0, -1, false, new)
+          vim.bo[vbuf].modifiable = not readonly
+          vim.bo[vbuf].modified = false
+        end
+      end
+    end)
+  end)
+  vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI', 'CursorMoved' }, {
+    callback = function(a)
+      if vim.api.nvim_buf_get_name(a.buf) == source_uri then refresh() end
+    end,
+  })
+end
+
+function M.expand_macros()
+  local path = current_path()
+  if not path then return util.notify('WC3: open a JASS file first.') end
+  local src_name = vim.api.nvim_buf_get_name(0)
+  local src_id = current_id()
+  local uri = 'wc3expanded://' .. path:gsub('%.j$', '') .. '.expanded.j'
+  local buf = util.scratch(uri, '// expanding…\n', 'jass', true)
+  vim.cmd('vsplit')
+  vim.api.nvim_win_set_buf(0, buf)
+  server.query(Q.CONTENT, src_id, 0, 0, 'expanded', nil, function(answer)
+    if answer and answer.text then
+      util.scratch(uri, answer.text, 'jass', true)
+      require('neowar.lsp').start_client(buf)
+    end
+  end)
+  tracked_scratch_refresh(src_name, uri, Q.CONTENT, 'jass', true)
+end
+
+local SHOWN = {
+  jass = { scheme = 'wc3jass', ext = 'j', query = Q.TRIGGER_JASS, ft = 'jass', label = 'JASS' },
+  lua = { scheme = 'wc3lua', ext = 'lua', query = Q.TRIGGER_LUA, ft = 'lua', label = 'Lua' },
+  angelscript = { scheme = 'wc3as', ext = 'as', query = Q.TRIGGER_ANGELSCRIPT, ft = 'angelscript', label = 'AngelScript' },
+}
+
+local function show_code(kind)
+  local shown = SHOWN[kind]
+  local path = current_path()
+  if not path then return util.notify('WC3: open a trigger file first.') end
+  local src_name = vim.api.nvim_buf_get_name(0)
+  local src_id = current_id()
+  local pos = vim.api.nvim_win_get_cursor(0)
+  local base = util.basename(path):gsub('%..*$', '')
+  local uri = shown.scheme .. '://' .. util.dirname(path) .. '/' .. base .. '.' .. shown.ext
+  local buf = util.scratch(uri, '// ' .. shown.label .. '…\n', shown.ft, true)
+  vim.cmd('vsplit')
+  vim.api.nvim_win_set_buf(0, buf)
+  require('neowar.lsp').start_client(buf)
+  server.query(shown.query, src_id, math.max(pos[1] - 1, 0), pos[2], '', nil, function(answer)
+    if answer and answer.text then
+      util.scratch(uri, answer.text, shown.ft, true)
+    end
+  end)
+  tracked_scratch_refresh(src_name, uri, shown.query, shown.ft, true)
+end
+
+function M.show_jass() show_code('jass') end
+function M.show_lua() show_code('lua') end
+function M.show_angelscript() show_code('angelscript') end
+
+-- ------------------------------------------------------------ txt2 preview
+
+function M.txt2_preview()
+  local path = current_path()
+  if vim.bo.filetype ~= 'txt2' and not (path and util.ext_of(path) == 'txt2') then
+    return util.notify('WC3: open a .txt2 file first.', vim.log.levels.WARN)
+  end
+  local id = current_id()
+  server.query(Q.TXT2_HTML, id, 0, 0, '', nil, function(answer)
+    if not answer or not answer.text or answer.text == '' then
+      return util.error('WC3: the language server did not answer.')
+    end
+    local tmp = vim.fn.tempname() .. '.html'
+    local ok, err = util.write_file(tmp, answer.text)
+    if not ok then return util.error('WC3: ' .. tostring(err)) end
+    if vim.ui.open then
+      vim.ui.open('file://' .. tmp)
+    else
+      vim.system({ 'xdg-open', tmp }, {}, function() end)
+    end
+    util.info('WC3: txt2 preview written to ' .. tmp)
+  end)
+end
+
+-- ------------------------------------------------------------ fix
+
+--- Apply protocol locations ({id, range, name=newText}) as edits:
+--- open buffers through the LSP workspace-edit machinery, files not
+--- open by rewriting their text (as the extension's `wc3.fix` command).
+local function apply_locations(locations, saved_after)
+  local by_id = {}
+  for _, l in ipairs(locations) do
+    by_id[l.id] = by_id[l.id] or {}
+    by_id[l.id][#by_id[l.id] + 1] = l
+  end
+  local dirty_before = {}
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.bo[b].modified then dirty_before[vim.api.nvim_buf_get_name(b)] = true end
+  end
+  local kept = 0
+  for id, list in pairs(by_id) do
+    local uri = util.uri_of(id)
+    local buf = vim.fn.bufnr(uri)
+    if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
+      local edits = {}
+      for _, l in ipairs(list) do
+        edits[#edits + 1] = {
+          range = {
+            start = { line = l.range[1], character = l.range[2] },
+            ['end'] = { line = l.range[3], character = l.range[4] },
+          },
+          newText = l.name,
+        }
+      end
+      -- Descending by position keeps earlier offsets valid.
+      table.sort(edits, function(a, b)
+        if a.range.start.line ~= b.range.start.line then
+          return a.range.start.line > b.range.start.line
+        end
+        return a.range.start.character > b.range.start.character
+      end)
+      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+      for _, e in ipairs(edits) do
+        local s, en = e.range.start, e.range['end']
+        if s.line == en.line then
+          local line = lines[s.line + 1] or ''
+          -- Protocol characters are UTF-16 units (as LSP here).
+          local bs = vim.str_byteindex(line, 'utf-16', s.character, false)
+          local be = vim.str_byteindex(line, 'utf-16', en.character, false)
+          lines[s.line + 1] = line:sub(1, bs) .. e.newText .. line:sub(be + 1)
+        else
+          local first = (lines[s.line + 1] or ''):sub(1, vim.str_byteindex(lines[s.line + 1] or '', 'utf-16', s.character, false))
+          local last = (lines[en.line + 1] or ''):sub(vim.str_byteindex(lines[en.line + 1] or '', 'utf-16', en.character, false) + 1)
+          local replacement = vim.split(e.newText, '\n', { plain = true })
+          replacement[1] = first .. replacement[1]
+          replacement[#replacement] = replacement[#replacement] .. last
+          local new_lines = {}
+          for i = 1, s.line do new_lines[#new_lines + 1] = lines[i] end
+          for _, l in ipairs(replacement) do new_lines[#new_lines + 1] = l end
+          for i = en.line + 2, #lines do new_lines[#new_lines + 1] = lines[i] end
+          lines = new_lines
+        end
+      end
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+      if saved_after then
+        if dirty_before[vim.api.nvim_buf_get_name(buf)] then
+          kept = kept + 1
+        else
+          pcall(vim.api.nvim_buf_call, buf, function() vim.cmd.write() end)
+        end
+      end
+    else
+      local _, path = util.id_and_path(uri)
+      if path ~= '' and (util.has_ext(path, 'j') or path:match('%.[^%.]+$')) then
+        local text = util.read_file(path) or ''
+        local text_lines = vim.split(text, '\n', { plain = true })
+        -- Apply on disk text by line/UTF-16 offsets, last first.
+        local sorted = vim.deepcopy(list)
+        table.sort(sorted, function(a, b)
+          if a.range[1] ~= b.range[1] then return a.range[1] > b.range[1] end
+          return a.range[2] > b.range[2]
+        end)
+        for _, l in ipairs(sorted) do
+          if l.range[1] == l.range[3] then
+            local line = text_lines[l.range[1] + 1] or ''
+            local bs = vim.str_byteindex(line, 'utf-16', l.range[2], false)
+            local be = vim.str_byteindex(line, 'utf-16', l.range[4], false)
+            text_lines[l.range[1] + 1] = line:sub(1, bs) .. l.name .. line:sub(be + 1)
+          else
+            local first = (text_lines[l.range[1] + 1] or ''):sub(1, vim.str_byteindex(text_lines[l.range[1] + 1] or '', 'utf-16', l.range[2], false))
+            local last = (text_lines[l.range[3] + 1] or ''):sub(vim.str_byteindex(text_lines[l.range[3] + 1] or '', 'utf-16', l.range[4], false) + 1)
+            local repl = vim.split(l.name, '\n', { plain = true })
+            repl[1] = first .. repl[1]
+            repl[#repl] = repl[#repl] .. last
+            local nl = {}
+            for i = 1, l.range[1] do nl[#nl + 1] = text_lines[i] end
+            for _, x in ipairs(repl) do nl[#nl + 1] = x end
+            for i = l.range[3] + 2, #text_lines do nl[#nl + 1] = text_lines[i] end
+            text_lines = nl
+          end
+        end
+        vim.fn.mkdir(util.dirname(path), 'p')
+        util.write_file(path, table.concat(text_lines, '\n'))
+      end
+    end
+  end
+  return kept
+end
+
+function M.fix(uri_arg)
+  local path, name
+  if uri_arg then
+    _, path = util.id_and_path(uri_arg)
+    name = uri_arg
+  else
+    path, name = current_path()
+    name = vim.api.nvim_buf_get_name(0)
+  end
+  if not path or not util.has_ext(path, 'j') then
+    return util.notify('WC3: open a JASS file first.', vim.log.levels.WARN)
+  end
+  _ = name
+  local id = select(1, util.id_and_path(vim.api.nvim_buf_get_name(0)))
+  if uri_arg then id = select(1, util.id_and_path(uri_arg)) end
+  util.info('WC3 Fix: fixing…')
+  server.query(Q.FIX, id, 0, 0, '', 300000, function(answer)
+    if not answer then return util.error('WC3: the language server did not answer.') end
+    if #answer.locations == 0 then return util.info('WC3 Fix: nothing to fix.') end
+    local kept = apply_locations(answer.locations, true)
+    local said = {}
+    local ok, decoded = pcall(vim.json.decode, answer.text or '{}')
+    if ok and type(decoded) == 'table' and type(decoded.counts) == 'table' then
+      said = decoded.counts
+    end
+    local parts, places = {}, 0
+    for kind, count in pairs(said) do
+      parts[#parts + 1] = kind .. ' ' .. count
+      places = places + count
+    end
+    local files = {}
+    for _, l in ipairs(answer.locations) do files[l.id] = true end
+    local nfiles = 0
+    for _ in pairs(files) do nfiles = nfiles + 1 end
+    util.info(('WC3 Fix: %d place%s%s (%s), %s.'):format(
+      places > 0 and places or #answer.locations,
+      places == 1 and '' or 's',
+      nfiles > 1 and (' in ' .. nfiles .. ' files') or '',
+      table.concat(parts, ', '),
+      kept > 0 and ('saved but ' .. kept .. ' with unsaved changes of their own') or 'saved'))
+  end)
+end
+
+-- ------------------------------------------------------------ split
+
+function M.split()
+  local path = current_path()
+  if not path or not util.has_ext(path, 'j') then
+    return util.notify('WC3: split which .j file?', vim.log.levels.WARN)
+  end
+  local buf = vim.api.nvim_get_current_buf()
+  if vim.bo[buf].modified then
+    pcall(vim.api.nvim_buf_call, buf, function() vim.cmd.write() end)
+  end
+  local to = path:gsub('%.j$', '')
+  project.run_wc3({ 'split', path, '--to', to, '--dry' }, { cwd = util.dirname(path) }, function(plan)
+    if plan.code ~= 0 then
+      return util.error('WC3: ' .. ((plan.err or ''):gsub('%s+$', '') or 'the split failed'))
+    end
+    local ok, decoded = pcall(vim.json.decode, plan.out or '')
+    if not ok then return util.error('WC3: the split failed') end
+    local files = decoded.files or {}
+    local counts, functions = {}, 0
+    for _, f in ipairs(files) do
+      functions = functions + (f.functions or 0)
+      local kind = f.path and f.path:match('^([^/]+)/') or (f.path or '?')
+      counts[kind] = (counts[kind] or 0) + 1
+    end
+    local parts = {}
+    for kind, n in pairs(counts) do
+      parts[#parts + 1] = kind:sub(-2) == '.j' and kind or (kind .. ': ' .. n)
+    end
+    vim.ui.select({ 'Split', 'Cancel' }, {
+      prompt = ('Split %s into %d files in %s/? (%s; %d functions; same-named files there are replaced; the file is removed)')
+        :format(util.basename(path), #files, util.basename(to), table.concat(parts, ', '), functions),
+    }, function(choice)
+      if choice ~= 'Split' then return end
+      project.run_wc3({ 'split', path, '--to', to }, { cwd = util.dirname(path) }, function(done)
+        if done.code ~= 0 then
+          return util.error('WC3: ' .. ((done.err or ''):gsub('%s+$', '') or 'the split failed'))
+        end
+        local b = vim.fn.bufnr(path)
+        if b ~= -1 then pcall(vim.api.nvim_buf_delete, b, { force = true }) end
+        util.info(('WC3: %s split into %d files in %s/'):format(util.basename(path), #files, to))
+      end)
+    end)
+  end)
+end
+
+-- ------------------------------------------------------------ conversions
+
+local IMAGE_EXTS = { blp = true, dds = true, tga = true, png = true, jpg = true, jpeg = true }
+
+local function sync_convert(name, to, quality, mips, data)
+  local args = server.wait_for(function(cb)
+    server.convert(name, to, quality, mips, data, cb)
+  end)
+  if not args then return nil, 'the language server did not answer' end
+  return args[2], args[1]
+end
+
+local function convert_one(file, to, quality, mips)
+  local bytes, err = util.read_file(file)
+  if not bytes then return nil, err end
+  local out, cerr = sync_convert(file, to, quality, mips, bytes)
+  if not out then return nil, cerr end
+  local dest = file:gsub('%.[^%./]+$', '') .. '.' .. to
+  local ok, werr = util.write_file(dest, out)
+  if not ok then return nil, werr end
+  return dest
+end
+
+function M.image_convert(args)
+  local to = args.format and args.format ~= '' and args.format or nil
+  local files = args.files and #args.files > 0 and args.files or nil
+  if not to then
+    return vim.ui.select({ 'blp', 'png', 'jpg', 'tga' }, { prompt = 'Convert images to:' }, function(picked)
+      if picked then M.image_convert({ format = picked, files = files }) end
+    end)
+  end
+  local targets = {}
+  if files then
+    for _, f in ipairs(files) do
+      local st = vim.uv.fs_stat(vim.fn.expand(f))
+      if st and st.type == 'directory' then
+        -- One level of a folder (the extension recurses; keep it simple
+        -- but walk fully: map scripts name pictures anywhere).
+        local function walk(dir)
+          local handle = vim.uv.fs_scandir(dir)
+          if not handle then return end
+          while true do
+            local name, typ = vim.uv.fs_scandir_next(handle)
+            if not name then break end
+            local full = util.join(dir, name)
+            if typ == 'directory' then walk(full)
+            elseif IMAGE_EXTS[util.ext_of(full)] then targets[#targets + 1] = full end
+          end
+        end
+        walk(vim.fn.expand(f))
+      elseif IMAGE_EXTS[util.ext_of(f)] then
+        targets[#targets + 1] = vim.fn.expand(f)
+      end
+    end
+  else
+    local path = current_path()
+    if path and IMAGE_EXTS[util.ext_of(path)] then targets = { path } end
+  end
+  if #targets == 0 then
+    return util.notify('WC3: no image to convert (open one, or name files/a folder).', vim.log.levels.WARN)
+  end
+  local quality = args.quality or 90
+  local done, failed = 0, {}
+  for _, f in ipairs(targets) do
+    local dest, err = convert_one(f, to, quality, 0)
+    if dest then done = done + 1 else failed[#failed + 1] = util.basename(f) .. ': ' .. tostring(err) end
+  end
+  if #failed > 0 then
+    util.error(('WC3: converted %d, failed: %s'):format(done, table.concat(failed, '; ')))
+  else
+    util.info(('WC3: converted %d image%s to %s'):format(done, done == 1 and '' or 's', to))
+  end
+end
+
+function M.image_info()
+  local path = current_path()
+  if not path then return util.notify('WC3: open an image first.') end
+  local bytes = util.read_file(path)
+  if not bytes then return util.error('WC3: cannot read ' .. path) end
+  local args = server.wait_for(function(cb) server.texture(path, bytes, cb) end)
+  if not args then return util.error('WC3: the language server did not answer') end
+  if args[1] then return util.error('WC3: ' .. args[1]) end
+  local t = args[2]
+  local lines = {
+    util.basename(path),
+    ('  %s %s, %d×%d, alpha %d bits'):format(
+      t.version ~= '' and t.version or '?', t.encoding ~= '' and t.encoding or '?',
+      t.width, t.height, t.alpha_bits),
+  }
+  for i, m in ipairs(t.mips or {}) do
+    lines[#lines + 1] = ('  mip %d: %d×%d%s'):format(i - 1, m.width, m.height,
+      m.error ~= '' and (' — ' .. m.error .. ' (damaged)') or '')
+  end
+  if t.cells and #t.cells > 0 then
+    lines[#lines + 1] = '  pathing cells: ' .. #t.cells .. ' bytes'
+  end
+  util.float(lines, { title = 'WC3: Image', enter = true })
+end
+
+function M.preview_image()
+  local path = current_path()
+  if not path or not IMAGE_EXTS[util.ext_of(path)] then
+    return util.notify('WC3: open an image (BLP/DDS/TGA/PNG/JPEG) first.')
+  end
+  local tmp = vim.fn.tempname() .. '.png'
+  local bytes = util.read_file(path)
+  if not bytes then return util.error('WC3: cannot read ' .. path) end
+  local out, err = sync_convert(path, 'png', 90, 0, bytes)
+  if not out then return util.error('WC3: ' .. tostring(err)) end
+  util.write_file(tmp, out)
+  local cmd = cfg().image_command
+  if cmd and #cmd > 0 then
+    local argv = vim.deepcopy(cmd)
+    argv[#argv + 1] = tmp
+    vim.system(argv, {}, function() end)
+  elseif vim.ui.open then
+    vim.ui.open('file://' .. tmp)
+  else
+    util.info('WC3: preview written to ' .. tmp)
+  end
+end
+
+function M.model_convert()
+  local path = current_path()
+  if not path then return util.notify('WC3: open a model first.') end
+  local ext = util.ext_of(path)
+  if ext ~= 'mdx' and ext ~= 'mdl' then
+    return util.notify('WC3: not a model (.mdx/.mdl).', vim.log.levels.WARN)
+  end
+  local to_mdl = ext == 'mdx'
+  local target = path:sub(1, #path - #ext - 1) .. (to_mdl and '.mdl' or '.mdx')
+  server.ensure()
+  local op, name, data
+  local protocol_mod = protocol
+  if to_mdl then
+    local bytes = util.read_file(path)
+    if not bytes then return util.error('WC3: cannot read ' .. path) end
+    local args = server.wait_for(function(cb)
+      server.objects(protocol_mod.OBJECTS_OP.TO_TEXT, path, bytes, cb)
+    end)
+    if not args or args[1] then return util.error('WC3: ' .. ((args and args[1]) or 'no answer')) end
+    data = args[2]
+  else
+    local text
+    local buf = vim.fn.bufnr(path)
+    if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
+      text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+    else
+      text = util.read_file(path)
+    end
+    if not text then return util.error('WC3: cannot read ' .. path) end
+    local args = server.wait_for(function(cb)
+      server.objects(protocol_mod.OBJECTS_OP.TO_BYTES, target, text, cb)
+    end)
+    if not args or args[1] then return util.error('WC3: ' .. ((args and args[1]) or 'no answer')) end
+    data = args[2]
+  end
+  local ok, err = util.write_file(target, data)
+  if not ok then return util.error('WC3: ' .. err) end
+  util.info('WC3: ' .. util.basename(path) .. ' written as ' .. util.basename(target))
+end
+
+-- ------------------------------------------------------------ hex
+
+function M.hex(arg)
+  local path = (arg and arg.path ~= '' and arg.path) or select(2, current_path())
+  if not path then
+    local name = vim.api.nvim_buf_get_name(0)
+    path = select(2, util.id_and_path(name))
+  end
+  if not path or path == '' then
+    return util.notify('WC3: which file? (:Wc3Hex <file>)', vim.log.levels.WARN)
+  end
+  if vim.fn.executable('xxd') == 0 then
+    return util.error('WC3: xxd not found (needed for :Wc3Hex)')
+  end
+  local uri = 'xxd://' .. path
+  local buf = vim.fn.bufnr(uri)
+  if buf == -1 then
+    buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_name(buf, uri)
+  end
+  local lines = vim.fn.systemlist({ 'xxd', path })
+  if vim.v.shell_error ~= 0 then
+    return util.error('WC3: cannot read ' .. path)
+  end
+  vim.bo[buf].buftype = 'acwrite'
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].filetype = 'xxd'
+  vim.bo[buf].modified = false
+  vim.b[buf].neowar_hex_path = path
+  vim.cmd('split')
+  vim.api.nvim_win_set_buf(0, buf)
+end
+
+function M.register_hex_autocmd()
+  vim.api.nvim_create_autocmd('BufWriteCmd', {
+    group = vim.api.nvim_create_augroup('neowar-hex', { clear = true }),
+    pattern = 'xxd://*',
+    callback = function(ev)
+      local buf = ev.buf
+      local path = vim.b[buf].neowar_hex_path
+      local name = vim.api.nvim_buf_get_name(buf)
+      if not path then path = name:sub(8) end
+      local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+      local out = vim.system({ 'xxd', '-r', '-p' }, { stdin = text, text = false }):wait()
+      if out.code ~= 0 then
+        return util.error('WC3: xxd -r failed: ' .. tostring(out.stderr))
+      end
+      local ok, err = util.write_file(path, out.stdout or '')
+      if not ok then return util.error('WC3: ' .. err) end
+      vim.bo[buf].modified = false
+      util.info('WC3: wrote ' .. path)
+    end,
+  })
+end
+
+-- ------------------------------------------------------------ projects
+
+local function template_text()
+  local root = server.plugin_root()
+  local path = util.join(root, 'templates', 'wc3.bni.template')
+  return util.read_file(path) or ''
+end
+
+local function project_manifest_text(o)
+  local text = template_text()
+  text = text:gsub('{game}', function()
+    return o.game and ('game=' .. manifest.value(o.game)) or '// game="C:/Games/Warcraft III"'
+  end, 1)
+  local roots = {}
+  if o.roots then
+    for _, r in ipairs(o.roots) do roots[#roots + 1] = 'root=' .. manifest.value(r) end
+  end
+  text = text:gsub('{root}', #roots > 0 and table.concat(roots, '\n') or '// root=root', 1)
+  text = text:gsub('{code}', o.code and ('sources=' .. manifest.value(o.code)) or '// sources=src', 1)
+  text = text:gsub('{icons}', o.icons and 'source=icons' or '// source=icons', 1)
+  return text
+end
+
+local IGNORED = { '.DS_Store', 'build/', '.wc3/' }
+local BIG = 90 * 1024 * 1024
+local ROOT = 'root'
+local BACKUP = '.backup'
+
+local function gitignore(project_dir, lines)
+  local file = util.join(project_dir, '.gitignore')
+  local was = util.read_file(file) or ''
+  local has = {}
+  for l in was:gmatch('[^\n]+') do has[l:match('^%s*(.-)%s*$')] = true end
+  local add = {}
+  for _, l in ipairs(lines) do
+    if not has[l] then add[#add + 1] = l end
+  end
+  if #add == 0 and was ~= '' then return end
+  local prefix = (was ~= '' and was:sub(-1) ~= '\n') and '\n' or ''
+  util.write_file(file, was .. prefix .. table.concat(add, '\n') .. (#add > 0 and '\n' or ''))
+end
+
+local function games_file()
+  return vim.fn.stdpath('state') .. '/neowar/games.json'
+end
+
+local function remembered_games()
+  local text = util.read_file(games_file())
+  if not text then return {} end
+  local ok, decoded = pcall(vim.json.decode, text)
+  local out = {}
+  if ok and type(decoded) == 'table' then
+    for _, g in ipairs(decoded) do
+      if util.is_game_dir(g) then out[#out + 1] = g end
+    end
+  end
+  return out
+end
+
+local function remember_game(game)
+  if not game then return end
+  local all = { game }
+  for _, g in ipairs(remembered_games()) do
+    if g ~= game then all[#all + 1] = g end
+  end
+  for i = 21, #all do all[i] = nil end
+  vim.fn.mkdir(util.dirname(games_file()), 'p')
+  util.write_file(games_file(), vim.json.encode(all))
+end
+
+--- Ask for the game's folder: a remembered one, one another project
+--- names, another (typed, checked), or later. `cb(game|nil, cancelled)`.
+local function ask_game(cb)
+  local known, seen = {}, {}
+  local function add(g)
+    if g and util.is_game_dir(g) and not seen[g] then
+      seen[g] = true
+      known[#known + 1] = g
+    end
+  end
+  for _, g in ipairs(remembered_games()) do add(g) end
+  for _, f in ipairs(project.manifests(nil, 50)) do
+    local text = util.read_file(f)
+    if text then
+      for _, raw in ipairs(manifest.get(text, 'project', 'game')) do
+        local g = manifest.unvalue(raw)
+        if g ~= '' then
+          if g:sub(1, 1) ~= '/' and not g:match('^%a:') then
+            g = util.join(util.dirname(f), g)
+          end
+          add(g)
+        end
+      end
+    end
+  end
+  local items = {}
+  for _, g in ipairs(known) do items[#items + 1] = '📁 ' .. g end
+  items[#items + 1] = '📂 Choose the Game\'s Folder…'
+  items[#items + 1] = 'Later (game= in wc3.bni, when you have it)'
+  vim.ui.select(items, { prompt = "The game the project is for (its files are under the map's)" }, function(picked)
+    if not picked then return cb(nil, true) end
+    if picked:sub(1, 4) == 'Later' then return cb(nil, false) end
+    if picked:find('Choose the Game', 1, true) then
+      local function ask_path()
+        vim.ui.input({ prompt = "The game's folder (Warcraft III 1.26a or Reforged): ", default = vim.uv.cwd() .. '/' }, function(folder)
+          if not folder or folder == '' then return cb(nil, true) end
+          folder = vim.fn.expand(folder)
+          if util.is_game_dir(folder) then
+            remember_game(folder)
+            cb(folder, false)
+          else
+            util.notify(folder .. " isn't a game's folder: no War3.mpq, War3x.mpq, War3Patch.mpq (Warcraft III) nor .build.info (Reforged) in it.", vim.log.levels.WARN)
+            ask_path()
+          end
+        end)
+      end
+      return ask_path()
+    end
+    local game = picked:sub(6) -- strip the 📁 + space prefix is unreliable; use known match
+    for _, g in ipairs(known) do
+      if picked:find(g, 1, true) then game = g end
+    end
+    remember_game(game)
+    cb(game, false)
+  end)
+end
+
+function M.new_project(arg)
+  local folder = arg and arg.path ~= '' and arg.path or nil
+  local function make(the_folder)
+    if not the_folder or the_folder == '' then return end
+    the_folder = vim.fn.expand(the_folder)
+    if vim.uv.fs_stat(util.join(the_folder, 'wc3.bni')) then
+      util.notify(the_folder .. ' is a project already: its wc3.bni opened.')
+      vim.cmd.edit(vim.fn.fnameescape(util.join(the_folder, 'wc3.bni')))
+      return
+    end
+    ask_game(function(game, cancelled)
+      if cancelled then return end
+      vim.fn.mkdir(util.join(the_folder, ROOT), 'p')
+      local rel_game = game and project.relative(the_folder, game) or nil
+      util.write_file(util.join(the_folder, 'wc3.bni'),
+        project_manifest_text({ game = rel_game, roots = { ROOT } }))
+      gitignore(the_folder, IGNORED)
+      vim.cmd.edit(vim.fn.fnameescape(util.join(the_folder, 'wc3.bni')))
+      util.info('WC3: project made in ' .. the_folder
+        .. (game and '' or ' (no game yet: set game= in wc3.bni)'))
+    end)
+  end
+  if folder then return make(folder) end
+  vim.ui.input({ prompt = "The new project's folder: ", default = vim.uv.cwd() .. '/' }, make)
+end
+
+local function back_up(project_dir, map)
+  local dir = util.join(project_dir, BACKUP)
+  vim.fn.mkdir(dir, 'p')
+  local t = os.date('*t')
+  local stamp = ('%04d-%02d-%02d_%02d:%02d:%02d'):format(t.year, t.month, t.day, t.hour, t.min, t.sec)
+  local name = util.basename(map)
+  local backup = util.join(dir, stamp .. '_' .. name)
+  local n = 2
+  while vim.uv.fs_stat(backup) do
+    local stem = name:gsub('%.[^%.]*$', '')
+    local ext = name:match('(%.[^%.]*)$') or ''
+    backup = util.join(dir, ('%s_%s (%d)%s'):format(stamp, stem, n, ext))
+    n = n + 1
+  end
+  local data = util.read_file(map)
+  if data then util.write_file(backup, data) end
+  return backup
+end
+
+function M.new_project_from_map(arg)
+  local map = arg and arg.path ~= '' and arg.path or nil
+  local function make(the_map)
+    if not the_map then return end
+    the_map = vim.fn.expand(the_map)
+    local project_dir = util.dirname(the_map)
+    if util.basename(project_dir) == BACKUP then
+      return util.notify(util.basename(the_map)
+        .. ' is a backup a project keeps as the map was; the project is '
+        .. util.dirname(project_dir) .. '.', vim.log.levels.WARN)
+    end
+    if vim.uv.fs_stat(util.join(project_dir, 'wc3.bni')) then
+      util.notify("There's a project there already (" .. util.join(project_dir, 'wc3.bni')
+        .. '): its wc3.bni opened; add the map as a root in [map] if it isn\'t one.')
+      vim.cmd.edit(vim.fn.fnameescape(util.join(project_dir, 'wc3.bni')))
+      return
+    end
+    local ext = util.ext_of(the_map)
+    local base = 'map.' .. ext
+    local same = util.basename(the_map):lower() == base
+    if not same and vim.uv.fs_stat(util.join(project_dir, base)) then
+      return util.notify(util.join(project_dir, base)
+        .. " is there already: the project's map would be it. Move it away first.", vim.log.levels.WARN)
+    end
+    ask_game(function(game, cancelled)
+      if cancelled then return end
+      local backup = back_up(project_dir, the_map)
+      if not same then
+        util.write_file(util.join(project_dir, base), util.read_file(the_map) or '')
+        os.remove(the_map)
+      end
+      vim.fn.mkdir(util.join(project_dir, ROOT), 'p')
+      local rel_game = game and project.relative(project_dir, game) or nil
+      util.write_file(util.join(project_dir, 'wc3.bni'),
+        project_manifest_text({ game = rel_game, roots = { base, ROOT } }))
+      local lines = vim.list_extend(vim.deepcopy(IGNORED), { BACKUP .. '/' })
+      local st = vim.uv.fs_stat(backup)
+      if st and st.size > BIG then lines[#lines + 1] = '/' .. base end
+      gitignore(project_dir, lines)
+      vim.cmd.edit(vim.fn.fnameescape(util.join(project_dir, 'wc3.bni')))
+      util.info('WC3: project made in ' .. project_dir .. ' (original kept in .backup/)')
+    end)
+  end
+  if map then return make(map) end
+  local p = current_path()
+  if p and (util.has_ext(p, 'w3x') or util.has_ext(p, 'w3m')) then return make(p) end
+  vim.ui.input({ prompt = 'The .w3x/.w3m map: ', default = vim.uv.cwd() .. '/' }, make)
+end
+
+-- ------------------------------------------------------------ maps
+
+local function fs_sync(op, path, to, flags, data)
+  local args = server.wait_for(function(cb)
+    server.fs(op, path, to, flags, data, function(ans, err) cb(ans, err) end)
+  end)
+  if not args then return nil, 'the language server did not answer' end
+  return args[1], args[2]
+end
+
+local function map_arg(arg)
+  if arg and arg.path and arg.path ~= '' then return arg.path end
+  local p = current_path()
+  if p and (util.has_ext(p, 'w3x') or util.has_ext(p, 'w3m')) then return p end
+  local name = vim.api.nvim_buf_get_name(0)
+  if name:sub(1, 10) == 'wc3map:///' then
+    local inner = name:sub(10)
+    local m = util.map_of(inner)
+    if m then return m end
+  end
+  return nil
+end
+
+function M.map_info(arg)
+  local map = map_arg(arg)
+  if not map then
+    return vim.ui.input({ prompt = 'The map (.w3x/.w3m): ' }, function(p)
+      if p and p ~= '' then M.map_info({ path = vim.fn.expand(p) }) end
+    end)
+  end
+  server.ensure()
+  local ans, err = fs_sync(protocol.FS_OP.INFO, map, '', 0, '')
+  if not ans then return util.error('WC3: ' .. tostring(err)) end
+  if ans.error then
+    return util.error('WC3: ' .. tostring(ans.error_message ~= '' and ans.error_message or ans.error))
+  end
+  local lines = { 'Map: ' .. map, '' }
+  local ok, info = pcall(vim.json.decode, ans.data or '')
+  if ok and type(info) == 'table' then
+    local keys = {}
+    for k in pairs(info) do keys[#keys + 1] = k end
+    table.sort(keys)
+    for _, k in ipairs(keys) do
+      local v = info[k]
+      if type(v) ~= 'table' then lines[#lines + 1] = ('%-12s %s'):format(k .. ':', tostring(v)) end
+    end
+  else
+    lines[#lines + 1] = ans.data or ''
+  end
+  util.float(lines, { title = 'WC3: Map', enter = true })
+  return map
+end
+
+function M.map_restore_names(arg)
+  local map = map_arg(arg)
+  if not map then return util.notify('WC3: which map? (:Wc3MapRestoreNames <map>)', vim.log.levels.WARN) end
+  server.ensure()
+  local flags = protocol.FS_FLAG.CREATE
+  if arg and arg.deep then flags = flags + protocol.FS_FLAG.DEEP end
+  local ans, err = fs_sync(protocol.FS_OP.RESTORE_NAMES, map, '', flags, '')
+  if not ans then return util.error('WC3: ' .. tostring(err)) end
+  if ans.error then
+    return util.error('WC3: ' .. tostring(ans.error_message ~= '' and ans.error_message or ans.error))
+  end
+  util.info('WC3: names restored into (listfile) of ' .. util.basename(map))
+  if ans.data and ans.data ~= '' then util.float(vim.split(ans.data, '\n'), { title = 'WC3: (listfile)' }) end
+end
+
+function M.map_to_folder(arg)
+  local map = map_arg(arg)
+  if not map then return util.notify('WC3: which map? (:Wc3MapToFolder <map>)', vim.log.levels.WARN) end
+  local folder = arg and arg.to or util.join(util.dirname(map), 'root')
+  server.ensure()
+  -- Dry first when the server supports reporting conflicts (flag 16);
+  -- the answer's data is JSON either way. The VS Code dialog asks per
+  -- file; v1 shows the plan and converts with overwrite.
+  local dry = fs_sync(protocol.FS_OP.EXTRACT, map, folder, protocol.FS_FLAG.DRY, '')
+  local plan_text = dry and dry.data or ''
+  local function confirm()
+    local ans, err = fs_sync(protocol.FS_OP.EXTRACT, map, folder, protocol.FS_FLAG.OVERWRITE, '')
+    if not ans then return util.error('WC3: ' .. tostring(err)) end
+    if ans.error then
+      return util.error('WC3: ' .. tostring(ans.error_message ~= '' and ans.error_message or ans.error))
+    end
+    util.info('WC3: ' .. util.basename(map) .. ' converted into ' .. folder .. '/ (original kept in .backup/)')
+  end
+  if plan_text ~= '' then
+    local lines = { 'Converting ' .. map .. ' into ' .. folder .. ':', plan_text, '',
+      '(The original map file is left untouched.)' }
+    util.float(lines, { title = 'WC3: Convert to folder', enter = false })
+    vim.ui.select({ 'Convert (overwrite)', 'Cancel' }, { prompt = 'Convert the map to a folder?' }, function(choice)
+      if choice == 'Convert (overwrite)' then confirm() end
+    end)
+  else
+    confirm()
+  end
+end
+
+function M.map_files(arg)
+  local map = map_arg(arg)
+  if not map then
+    return vim.ui.input({ prompt = 'The map (.w3x/.w3m): ' }, function(p)
+      if p and p ~= '' then M.map_files({ path = vim.fn.expand(p) }) end
+    end)
+  end
+  server.ensure()
+  local found = {}
+  local function walk(dir_path)
+    local ans = fs_sync(protocol.FS_OP.READ_DIR, dir_path, '', 0, '')
+    if not ans or ans.error then return end
+    for _, e in ipairs(ans.entries or {}) do
+      local full = dir_path .. '/' .. e.name
+      if e.kind == 2 then walk(full)
+      else found[#found + 1] = full end
+    end
+  end
+  walk(map)
+  if #found == 0 then return util.notify('WC3: no files listed in ' .. map) end
+  table.sort(found)
+  vim.ui.select(found, { prompt = util.basename(map) .. ' — open:' }, function(picked)
+    if picked then
+      vim.cmd.edit('wc3map://' .. picked)
+    end
+  end)
+  return map
+end
+
+function M.maps()
+  local cwd = vim.uv.cwd()
+  local found = {}
+  local projects = project.manifests(cwd, 200)
+  for _, m in ipairs(projects) do found[#found + 1] = m end
+  local maps = vim.fn.globpath(cwd, '**/*.{w3x,w3m}', false, true)
+  for _, m in ipairs(maps) do found[#found + 1] = m end
+  if #found == 0 then return util.notify('WC3: no wc3.bni projects or maps under ' .. cwd) end
+  vim.ui.select(found, { prompt = 'WC3 Maps/Projects:' }, function(picked)
+    if not picked then return end
+    vim.cmd.edit(vim.fn.fnameescape(picked))
+  end)
+end
+
+-- ------------------------------------------------------------ assets
+
+function M.asset_plan(arg)
+  local file = arg and arg.path ~= '' and arg.path or current_path()
+  if not file then return util.notify('WC3: which model or texture? (:Wc3AssetPlan <file>)') end
+  local root = util.manifest_of(file)
+  local folder = root and util.dirname(root) or vim.uv.cwd()
+  project.run_wc3({ 'asset-plan', file, folder }, { cwd = folder }, function(r)
+    if r.code ~= 0 then return util.error('WC3: ' .. ((r.err or ''):gsub('%s+$', ''))) end
+    local lines = vim.split(r.out or '', '\n', { plain = true })
+    util.float(lines, { title = 'WC3: Asset plan', enter = true })
+  end)
+end
+
+-- ------------------------------------------------------------ server/misc
+
+function M.declarations_check()
+  require('neowar.declarations').check(true, function(result)
+    if type(result) == 'number' then
+      util.info(("WC3: the game's declarations checked: %d changed."):format(result))
+    else
+      util.error("WC3: the game's declarations couldn't be checked (" .. tostring(result) .. ').')
+    end
+  end)
+end
+
+function M.server_log()
+  local log = server.state.log
+  local lines = vim.deepcopy(log)
+  for _, s in ipairs(server.state.status or {}) do
+    lines[#lines + 1] = '[busy] ' .. s
+  end
+  if #lines == 0 then lines = { '(no log yet)' } end
+  util.float(lines, { title = 'WC3: Server Log', enter = true, filetype = 'log' })
+end
+
+function M.server_status()
+  local steps = server.state.status or {}
+  local lines = #steps > 0 and vim.deepcopy(steps) or { '(idle)' }
+  local bin = server.state.bin
+  if bin then table.insert(lines, 1, 'binary: ' .. bin.path .. ' (' .. bin.mode .. ')') end
+  util.float(lines, { title = 'WC3: Server Status', enter = true })
+end
+
+function M.restart_server()
+  require('neowar.lsp')._state.initialized = false
+  server.stop()
+  local ok, reason = server.ensure()
+  if not ok then return util.error('neowar: ' .. (reason or 'cannot restart')) end
+  -- Re-open tracked documents is the client's job on its restart;
+  -- here the shim's docs were cleared by on_exit. Ask the client to
+  -- re-attach by restarting it: stop clients named neowar.
+  for _, client in ipairs(vim.lsp.get_clients({ name = 'neowar' })) do
+    client.stop()
+  end
+  util.info('WC3: server restarted')
+end
+
+function M.roots_changed()
+  require('neowar.lsp').refresh_roots()
+  util.info('WC3: roots sent: ' .. table.concat(require('neowar.lsp').roots(), ', '))
+end
+
+function M.build_server(arg)
+  local dir = arg and arg.path ~= '' and arg.path or cfg().build_dir
+    or util.join(server.plugin_root(), '..', 'wc3-build-src')
+  local script = util.join(server.plugin_root(), 'scripts', 'build-server.sh')
+  local buf = log_buffer('Wc3BuildServer')
+  show_log(buf)
+  log_append(buf, 'Building wc3 into ' .. dir .. ' (clones sibling WarRaft repos, cargo build --release; needs cargo + cmake)\n')
+  vim.system({ 'bash', script, dir }, {
+    text = true,
+    stdout = function(_, data) if data then log_append(buf, data) end end,
+    stderr = function(_, data) if data then log_append(buf, data) end end,
+  }, function(result)
+    vim.schedule(function()
+      if result.code == 0 then
+        util.info('WC3: built. Set bin in setup() or put wc3 in <plugin>/bin/.')
+      else
+        util.error('WC3: build failed (code ' .. result.code .. '); see the log.')
+      end
+    end)
+  end)
+end
+
+function M.mcp_config()
+  local bin = server.state.bin and server.state.bin.path or '<path-to-wc3>'
+  if bin == '<path-to-wc3>' or util.basename(bin) == 'wc3-server' then
+    local cli = server.find_cli()
+    bin = cli or 'wc3'
+  end
+  local lines = {
+    '-- .mcp.json (Claude Code and other MCP clients; `wc3 mcp`):',
+    '{',
+    '  "mcpServers": {',
+    '    "wc3": { "command": ' .. vim.json.encode(bin) .. ', "args": ["mcp"] }',
+    '  }',
+    '}',
+    '',
+    '-- Env WC3_DECLARATIONS points at the kept declarations',
+    '-- (' .. require('neowar.declarations').cache_file() .. ').',
+  }
+  util.float(lines, { title = 'WC3: MCP', enter = true, filetype = 'jsonc' })
+end
+
+-- Phase-2 stubs: buffer editors over the same server queries.
+
+local function phase2(what)
+  util.notify('WC3: ' .. what .. ' is a phase-2 buffer editor; for now edit the text '
+    .. 'form (:Wc3ShowJass for a trigger\'s code).', vim.log.levels.WARN)
+end
+
+function M.trigger_view() phase2('the visual trigger editor') end
+function M.slk_table() phase2('the SLK table editor') end
+function M.storage() phase2("the game's files explorer") end
+function M.world_editor() phase2('the World Editor') end
+function M.model_viewer() phase2('the model viewer') end
+function M.publish() phase2('Publish to WarRaft (needs a token; see README)') end
+function M.publish_asset() phase2('Publish Asset to WarRaft (see :Wc3AssetPlan)') end
+
+M._views = {}
+
+return M

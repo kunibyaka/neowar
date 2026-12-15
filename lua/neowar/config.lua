@@ -1,0 +1,67 @@
+-- neowar configuration: `require('neowar').setup({...})`.
+--
+-- Every key is optional; the defaults below are the whole surface.
+
+local M = {}
+
+--- @class NeowarConfig
+M.defaults = {
+  --- The `wc3` binary (the one binary: `wc3 server` is the language
+  --- backend, `wc3 build`/`test`/`settings`/`split` ride along).
+  --- Resolution when nil: `$WC3_BIN`, `<plugin>/bin/wc3`,
+  --- `<plugin>/bin/wc3-server`, then `wc3` / `wc3-server` on PATH.
+  --- A `wc3-server` binary serves the LSP only; build/test commands
+  --- then say so (see `:Wc3BuildServer`).
+  bin = nil,
+  --- The full `wc3` CLI binary for build/test/settings/split, when it
+  --- differs from `bin` (e.g. `bin` is a `wc3-server`).
+  cli_bin = nil,
+  --- Workspace roots sent to the server (`Init`). Nil: the current
+  --- directory (re-sent on `:Wc3RootsChanged` / directory change).
+  --- The server also loads the project of any file opened outside them.
+  roots = nil,
+  --- Start the server lazily, on the first supported buffer (default),
+  --- or right away in `setup()`.
+  lazy = true,
+  --- Register the Lua filetype override: `.lua` files are analyzed by
+  --- the server as map Lua. Set false to keep Neovim's Lua handling and
+  --- leave Lua to a Lua language server (the shim then still attaches
+  --- to `lua` buffers: set `lua = false` under `languages` instead if
+  --- you want it off entirely; see `languages` below).
+  lua = true,
+  --- Languages the shim attaches to, by Neovim filetype. Nil: all of
+  --- `lang.SUPPORTED`. Set a key to false to exclude it.
+  languages = nil,
+  --- Open a `.w3x`/`.w3m` as an info page (map name, files, commands)
+  --- instead of binary garbage. `:Wc3Hex` still views the bytes.
+  map_page = true,
+  --- WarRaft's site for the game's declarations (hover descriptions,
+  --- `@pure`, post links). `false` turns the fetching off.
+  warraft_url = 'https://warraft.org',
+  --- How long a query waits for the server's answer (ms). Outlines and
+  --- Fix get longer waits of their own, as in the VS Code extension.
+  query_timeout_ms = 5000,
+  --- Warn before a rename rewrites a map (edits inside `.w3x` archives).
+  rename_warn_in_maps = true,
+  --- Open image previews with this command (argv); nil: `vim.ui.open`.
+  image_command = nil,
+  --- Directory `:Wc3BuildServer` clones the sibling WarRaft repos into
+  --- and builds there. Nil: `<plugin>/build-src` sibling `wc3-build-src`
+  --- next to the plugin (`../wc3-build-src`).
+  build_dir = nil,
+  --- Log level for `vim.notify` diagnostics of the plugin itself.
+  log_level = vim.log.levels.WARN,
+}
+
+M.current = vim.deepcopy(M.defaults)
+
+function M.apply(user)
+  M.current = vim.tbl_deep_extend('force', vim.deepcopy(M.defaults), user or {})
+  return M.current
+end
+
+function M.get()
+  return M.current
+end
+
+return M
