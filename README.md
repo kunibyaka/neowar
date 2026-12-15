@@ -46,7 +46,7 @@ Classic (1.26a) game folder:
   bytes; `.wtg`/`.wct` save paired. Files *inside* a map open the
   same way (`wc3map://…/map.w3x/war3map.w3i`) through the server's
   map filesystem; opening a `.w3x` shows an info page.
-- **Commands**: `:Wc3Build [name]`, `:Wc3TestMap` (game in a floating
+- **Commands**: `:Wc3Build [name]`, `:Wc3StopBuild`, `:Wc3TestMap` (game in a floating
   terminal), `:Wc3ProjectInfo`/`:Wc3ProjectSettings`, `:Wc3AllSettings`
   (read-only view with defaults, following `wc3.bni` as typed),
   `:Wc3ChooseGame`, `:Wc3Fix`, `:Wc3ExpandMacros`, `:Wc3ShowJass` /

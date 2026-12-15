@@ -485,6 +485,30 @@ focus(fixture .. '/src/demo.j')
 commands.roots_changed()
 check(notified('roots sent:'), ':Wc3RootsChanged re-sends the roots')
 
+-- ------------------------------------------------------------ :Wc3StopBuild
+local function count_notified(pat)
+  local n = 0
+  for _, m in ipairs(notifications) do
+    if m.msg:find(pat, 1, true) then n = n + 1 end
+  end
+  return n
+end
+commands.stop_build()
+check(notified('no build is running'), ':Wc3StopBuild says when nothing is running')
+if has_cli and has_map then
+  -- Same tick: the build cannot have exited before the stop lands.
+  commands.build(fixture .. '/mapbuild/wc3.bni')
+  commands.stop_build()
+  check(wait_until(function() return notified('build stopped') end, 30000),
+    ':Wc3StopBuild stops a running build')
+  local idle_before = count_notified('no build is running')
+  commands.stop_build()
+  check(count_notified('no build is running') > idle_before,
+    ':Wc3StopBuild clears the running state once stopped')
+else
+  io.write('skip: CLI/sample-map-dependent stop-build checks\n')
+end
+
 -- ------------------------------------------------------------ restart (last: it replaces the session's server)
 commands.restart_server()
 check(notified('server restarted'), ':Wc3RestartServer reports the restart')

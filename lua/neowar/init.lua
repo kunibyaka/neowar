@@ -36,6 +36,8 @@ local function register_commands()
 
   cmd('Wc3Build', function(a) commands.build(first_arg(a) and nil or nil, a.args ~= '' and a.args or nil) end,
     { nargs = '?', desc = 'neowar: build the map ([name])' })
+  cmd('Wc3StopBuild', function() commands.stop_build() end,
+    { desc = 'neowar: stop the running build' })
   cmd('Wc3TestMap', function(a) commands.test_map(first_arg(a)) end,
     { nargs = '?', desc = 'neowar: build and run the map in the game' })
   cmd('Wc3ProjectInfo', function(a) commands.project_info(first_arg(a)) end,

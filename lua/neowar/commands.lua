@@ -70,6 +70,10 @@ local function show_log(buf)
   vim.cmd('resize 12')
 end
 
+--- The CLI job :Wc3StopBuild can stop ({handle, stopped}), or nil.
+--- Only one streaming job runs at a time (the build/Test Map guard).
+local running_job = nil
+
 --- Run the CLI streaming into a log buffer. `cb(result)` at the end.
 local function run_streaming(args, opts, cb)
   opts = opts or {}
@@ -83,7 +87,8 @@ local function run_streaming(args, opts, cb)
   if opts.show ~= false then show_log(buf) end
   log_append(buf, '> ' .. bin .. ' ' .. table.concat(args, ' ') .. '\n')
   local out_chunks, err_chunks = {}, {}
-  vim.system(vim.list_extend({ bin }, args), {
+  local job = { stopped = false }
+  job.handle = vim.system(vim.list_extend({ bin }, args), {
     cwd = opts.cwd,
     stdin = opts.input,
     text = true,
@@ -101,15 +106,18 @@ local function run_streaming(args, opts, cb)
     end,
   }, function(result)
     vim.schedule(function()
+      if running_job == job then running_job = nil end
       if cb then
         cb({
           code = result.code,
           out = table.concat(out_chunks),
           err = table.concat(err_chunks),
+          stopped = job.stopped,
         })
       end
     end)
   end)
+  running_job = job
   return buf
 end
 
@@ -137,6 +145,9 @@ function M.build(arg, name)
       if build_name and build_name ~= '' then args[#args + 1] = build_name end
       run_streaming(args, { cwd = root, title = 'WC3 Build' }, function(result)
         building = false
+        if result.stopped then
+          return util.notify('WC3: build stopped.', vim.log.levels.WARN)
+        end
         local log = table.concat({ result.out or '', result.err or '' }, '')
         if result.code == 2 then
           local n = 0
@@ -168,6 +179,16 @@ function M.build(arg, name)
     end
     run(name)
   end)
+end
+
+--- Stop the running build (or Test Map preparation).
+function M.stop_build()
+  if not running_job then
+    return util.notify('WC3: no build is running.', vim.log.levels.WARN)
+  end
+  running_job.stopped = true
+  pcall(function() running_job.handle:kill(15) end)
+  util.info('WC3: stopping the build...')
 end
 
 function M.test_map(arg)
@@ -208,11 +229,16 @@ function M.test_map(arg)
       end
       -- Built and copied, not started: what starts the game, as JSON;
       -- the game then runs in its own floating terminal.
-      vim.system({ bin, 'test', '--project', root, '--no-start' }, {
+      local job = { stopped = false }
+      job.handle = vim.system({ bin, 'test', '--project', root, '--no-start' }, {
         cwd = root, text = true,
       }, function(result)
         vim.schedule(function()
+          if running_job == job then running_job = nil end
           building = false
+          if job.stopped then
+            return util.notify('WC3: Test Map preparation stopped.', vim.log.levels.WARN)
+          end
           if result.code ~= 0 then
             local first = (result.stderr or ''):match('error: (.*)')
             return util.error('WC3: Test Map: ' .. (first or 'see :Wc3Log'))
@@ -242,6 +268,7 @@ function M.test_map(arg)
           util.info('WC3 Test Map: ' .. (launch.done or ''))
         end)
       end)
+      running_job = job
     end)
   end)
 end

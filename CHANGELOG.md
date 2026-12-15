@@ -12,6 +12,7 @@
 - Removed from the plans (no TUI form): World Editor / model viewer /
   console / Edit-UI webviews, DAP debugger, RMBG, model previews,
   WarRaft publish.
+- `:Wc3StopBuild` stops a running build (or Test Map preparation).
 - Tests: `spec_commands.lua` for the one-shot `:Wc3*` commands, and a
   working `NEOWAR_TEST_BUILD=1` fixture (`wc3 mcp map_new` makes the
   fixture's map files; a game folder is required).

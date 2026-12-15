@@ -33,6 +33,7 @@ The plugin also auto-setups when sourced unless
 COMMANDS					*neowar-commands*
 
 :Wc3Build [name]		Build the map (saved first; streamed log)
+:Wc3StopBuild			Stop the running build
 :Wc3TestMap			Build and run the map in the game
 :Wc3ProjectInfo			Project/Test Map state float
 :Wc3ProjectSettings		Alias of :Wc3ProjectInfo
