@@ -63,6 +63,31 @@ library Demo {
 //! endzinc
 JASS
 
+cat > "$FIX/src/sample.slk" <<'SLK'
+ID;PWXL;N;E
+B;Y3;X3;D0
+C;Y1;X1;K"name"
+C;X2;K"hp"
+C;Y2;X1;K"hfoo"
+C;X2;K420
+E
+SLK
+
+cat > "$FIX/src/trig.trg" <<'TRG'
+[trigger]
+name="Spawn"
+event=MapInitializationEvent()
+action=ForLoopAMultiple("1", "10")
+>action:0=DisplayTextToForce(GetPlayersAll(), "Hello")
+
+[variable]
+name="i"
+type="integer"
+scope=local
+size=1
+initial="0"
+TRG
+
 cat > "$FIX/src/main.j" <<'JASS'
 function main takes nothing returns nothing
     local unit u = CreateUnit(Player(0), 'hfoo', 0, 0, 270.0)
@@ -86,4 +111,5 @@ run_spec() {
 
 run_spec spec_protocol.lua
 run_spec spec_integration.lua
+run_spec spec_phase2.lua
 echo "all specs passed"

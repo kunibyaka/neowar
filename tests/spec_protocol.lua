@@ -78,6 +78,21 @@ check(ans.request == 7 and ans.text == 'hover text', 'answer head')
 check(ans.locations[1].kind == 'enum member', 'answer symbol kind map')
 check(ans.locations[1].block[3] == 9, 'answer block range')
 
+-- manifest unvalue/set (the Lua-pattern rewrite of the JS regex).
+local manifest = require('neowar.manifest')
+check(manifest.unvalue('"C:/Games/Warcraft III"') == 'C:/Games/Warcraft III', 'unvalue quoted path')
+check(manifest.unvalue('src') == 'src', 'unvalue bare')
+check(manifest.unvalue('"unterminated') == '"unterminated', 'unvalue unterminated kept')
+check(manifest.unvalue('"a" "b"') == '"a" "b"', 'unvalue two strings kept')
+check(manifest.unvalue('"line\\nbreak"') == 'line\nbreak', 'unvalue escape')
+check(manifest.value('a b') == '"a b"', 'value quotes spaces')
+local bni = '[code]\nsources=src\n\n[map]\nroot=root\n'
+local builds = manifest.builds_of('[build]\nname=debug\n\n[build]\nout=x\n')
+check(#builds == 2 and builds[1].name == 'debug' and builds[2].name == '', 'manifest builds')
+local with_sources = manifest.set(bni, 'code', 'sources', { 'src', manifest.value('triggers') })
+check(with_sources:find('sources=src,') == nil and with_sources:find('sources=triggers', 1, true) ~= nil,
+  'manifest set appends')
+
 -- Unknown kind decodes to nil (skipped, never fatal).
 check(protocol.decode(200, 'anything') == nil, 'unknown kind skipped')
 
