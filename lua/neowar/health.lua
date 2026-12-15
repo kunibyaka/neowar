@@ -41,6 +41,19 @@ function M.check()
     vim.health.warn('curl not found: declaration docs on hover unavailable')
   end
 
+  local runner = vim.env.WC3_RUN
+  if not runner or runner == '' then runner = vim.fn.exepath('wc3-run') end
+  if (not runner or runner == '') then
+    local mac = vim.fn.expand('~/Library/Application Support/wc3/wc3-run')
+    if vim.uv.fs_stat(mac) then runner = mac end
+  end
+  if runner and runner ~= '' then
+    vim.health.ok('wc3-run (for :Wc3TestMap): ' .. runner)
+  else
+    vim.health.warn('wc3-run not found (:Wc3TestMap needs it on Linux/macOS)',
+      { 'Set $WC3_RUN or put wc3-run on PATH' })
+  end
+
   local manifest_path = util.manifest_of(vim.uv.cwd())
   if manifest_path then
     local text = util.read_file(manifest_path) or ''

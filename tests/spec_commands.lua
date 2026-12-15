@@ -939,6 +939,23 @@ do
   end, 10000), ':Wc3StopTestMap\'s job actually exited')
 end
 
+-- ------------------------------------------------------------ :checkhealth wc3-run
+do
+  vim.cmd('checkhealth neowar')
+  local health_ok = wait_until(function()
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.api.nvim_buf_get_name(b):sub(1, 9) == 'health://' then
+        local t = buf_text_of(b)
+        if t:find('wc3 server binary', 1, true) and t:find('wc3-run', 1, true) then
+          return true
+        end
+      end
+    end
+    return false
+  end, 30000)
+  check(health_ok, ':checkhealth reports the wc3-run (Test Map) state')
+end
+
 -- ------------------------------------------------------------ restart (last: it replaces the session's server)
 commands.restart_server()
 check(notified('server restarted'), ':Wc3RestartServer reports the restart')
