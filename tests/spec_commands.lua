@@ -777,6 +777,36 @@ do
       check(made and created ~= nil and created.code == 'h009',
         ':Wc3ObjectNew adds an object inside a map (' .. tostring(cerr) .. ')')
     end
+
+    -- Standards: list, info float, changed copy. (Listing reads the
+    -- game's SLK through the model backend: needs the full CLI.)
+    if has_cli then
+      vim.cmd.edit(vim.fn.fnameescape(objproj_bni))
+      close_floats()
+      select_pick = 'hfoo'
+      commands.object_standards('unit')
+      local std_ok = wait_float('hfoo:', 120000)
+      select_pick = nil
+      check(std_ok, ':Wc3ObjectStandards lists standards and shows info')
+      close_floats()
+      require('neowar.modelbackend').stop()
+    else
+      io.write('skip: CLI-dependent standards listing checks\n')
+    end
+    commands.object_standards('bogus')
+    check(notified('unknown kind bogus'), ':Wc3ObjectStandards refuses an unknown kind')
+
+    objbrowser._create_changed_copy(objproj_bni, 'unit', 'ogru')
+    local copied = wait_until(function()
+      return vim.api.nvim_buf_get_name(0):find('war3map.w3u', 1, true) ~= nil
+        and vim.api.nvim_get_current_line() == '[ogru]'
+    end, 60000)
+    check(copied, ':Wc3ObjectStandards changed copy opens at the new section')
+    local ogre_row = vim.api.nvim_win_get_cursor(0)[1]
+    local after = vim.api.nvim_buf_get_lines(0, ogre_row, ogre_row + 1, false)[1] or ''
+    check(after:find('_parent', 1, true) == nil,
+      ':Wc3ObjectStandards changed copy has no _parent')
+    vim.cmd('bwipeout!')
   end
 end
 

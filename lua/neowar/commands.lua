@@ -2213,6 +2213,7 @@ end
 function M.object_browser(arg) require('neowar.objbrowser').open(arg) end
 function M.object_info(rawcodes) require('neowar.objbrowser').info(rawcodes) end
 function M.object_new(arg) require('neowar.objbrowser').new(arg) end
+function M.object_standards(kind) require('neowar.objbrowser').standards(kind) end
 
 -- Phase-2 buffer editors (delegates; implementations in their modules).
 

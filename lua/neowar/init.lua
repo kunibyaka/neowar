@@ -114,6 +114,8 @@ local function register_commands()
     { nargs = '*', desc = 'neowar: rawcodes resolved to names/kinds' })
   cmd('Wc3ObjectNew', function(a) commands.object_new(first_arg(a)) end,
     { nargs = '?', desc = 'neowar: add a custom object (rawcode + base)' })
+  cmd('Wc3ObjectStandards', function(a) commands.object_standards(first_arg(a)) end,
+    { nargs = '?', desc = "neowar: the game's standard objects (info / changed copy)" })
   cmd('Wc3AiCondition', function(a) commands.ai_condition(a.args ~= '' and a.args or nil) end,
     { nargs = '*', desc = "neowar: an AI condition parsed (name/phrase/errors)" })
   cmd('Wc3MergeMade', function(a) commands.merge_made(first_arg(a)) end,

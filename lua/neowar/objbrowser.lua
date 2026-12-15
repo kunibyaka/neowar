@@ -345,13 +345,22 @@ function M.create(target, code, base, resolve_id, cb)
   if #code ~= 4 then
     return cb(nil, ('%s is not a rawcode (4 characters)'):format(code))
   end
-  if base == '' then return cb(nil, 'no base object named') end
   if not ensure_server() then return cb(nil, 'cannot start wc3 server') end
   local name = target.inner or target.file
-  M.resolve(resolve_id, { base }, function(resolved)
-    if not resolved[base] then
-      return cb(nil, ('%s is not a known object to base on'):format(base))
-    end
+  -- A base names the standard object a custom one extends (checked
+  -- known); no base makes a changed copy of the standard `code`
+  -- itself (a section of changed fields only).
+  local finish
+  local function proceed()
+    if base == '' then return finish() end
+    M.resolve(resolve_id, { base }, function(resolved)
+      if not resolved[base] then
+        return cb(nil, ('%s is not a known object to base on'):format(base))
+      end
+      finish()
+    end)
+  end
+  finish = function()
     local text = nil
     if target.inner then
       local rd = fs_sync(protocol.FS_OP.READ, target.inner, '', 0, '')
@@ -377,7 +386,8 @@ function M.create(target, code, base, resolve_id, cb)
         return cb(nil, code .. ' is already in ' .. util.basename(name))
       end
     end
-    local section = '[' .. code .. ']\n_parent=' .. base .. '\n'
+    local section = '[' .. code .. ']\n'
+      .. (base ~= '' and ('_parent=' .. base .. '\n') or '')
     local new_text
     if text == '' then
       new_text = '[' .. util.ext_of(name) .. ']\nversion=2\n\n' .. section
@@ -396,12 +406,18 @@ function M.create(target, code, base, resolve_id, cb)
       local ok, werr = util.write_file(target.file, out)
       if not ok then return cb(nil, werr) end
     end
+    -- The server may reorder sections when converting: take the
+    -- line from a round-trip of what was written, as the buffer
+    -- will show it.
     local line = nil
-    for _, e in ipairs(parse_objects(new_text, '')) do
+    local final_text = to_text_sync(name, out) or new_text
+    for _, e in ipairs(parse_objects(final_text, '')) do
       if e.code == code then line = e.line end
     end
-    cb({ code = code, parent = base, line = line, file = target.file, inner = target.inner })
-  end)
+    cb({ code = code, parent = base ~= '' and base or nil, line = line,
+      file = target.file, inner = target.inner })
+  end
+  proceed()
 end
 
 --- `:Wc3ObjectNew [project-or-map]`: add a custom object (rawcode +
@@ -474,6 +490,159 @@ function M.new(arg)
     end
     pick_target(targets, manifest_path)
   end)
+end
+
+-- ------------------------------------------------------------ standard objects
+
+--- The game's standard objects by kind: the SLK whose first column
+--- is the kind's ids, and the object file a changed copy lands in.
+--- (Buffs have no SLK of their own in these layers; omitted.)
+local STANDARD_KINDS = {
+  unit = { slk = 'Units\\UnitBalance.slk', ext = 'w3u' },
+  ability = { slk = 'Units\\AbilityData.slk', ext = 'w3a' },
+  item = { slk = 'Units\\ItemData.slk', ext = 'w3t' },
+  upgrade = { slk = 'Units\\UpgradeData.slk', ext = 'w3q' },
+  doodad = { slk = 'Doodads\\Doodads.slk', ext = 'w3d' },
+  destructable = { slk = 'Units\\DestructableData.slk', ext = 'w3h' },
+}
+
+--- The ids (first column, rows below the header row) of an SLK text.
+local function slk_ids(text)
+  local ids, seen = {}, {}
+  -- Game SLKs are CRLF; without this the K"..." field never matches.
+  for line in (text:gsub('\r\n', '\n') .. '\n'):gmatch('([^\n]*)\n') do
+    if line:sub(1, 2) == 'C;' then
+      local x, y, v = nil, nil, nil
+      for field in line:gmatch('[^;]+') do
+        local xn = field:match('^X(%d+)$')
+        local yn = field:match('^Y(%d+)$')
+        local kv = field:match('^K"(.*)"$')
+        if xn then x = tonumber(xn)
+        elseif yn then y = tonumber(yn)
+        elseif kv then v = kv end
+      end
+      if x == 1 and y and y >= 2 and v and v ~= '' and not seen[v] then
+        seen[v] = true
+        ids[#ids + 1] = v
+      end
+    end
+  end
+  return ids
+end
+
+local function open_existing_section(target, code)
+  local name = target.inner or target.file
+  local text = nil
+  if target.inner then
+    local rd = fs_sync(protocol.FS_OP.READ, target.inner, '', 0, '')
+    if rd and not rd.error and rd.data then text = to_text_sync(name, rd.data) end
+  else
+    local bytes = util.read_file(target.file)
+    if bytes then text = to_text_sync(name, bytes) end
+  end
+  if not text then return end
+  for _, e in ipairs(parse_objects(text, '')) do
+    if e.code == code then
+      open_entry({ file = target.file, inner = target.inner, line = e.line })
+      return
+    end
+  end
+end
+
+--- Make a changed copy of a standard object: a section of `code` in
+--- the topmost root's object file of its kind (created when absent),
+--- opened there. An existing copy is opened instead.
+function M._create_changed_copy(manifest_path, kind, code)
+  local info = STANDARD_KINDS[kind]
+  local target = nil
+  for _, p in ipairs(manifest_roots(manifest_path)) do
+    local st = vim.uv.fs_stat(p)
+    if st and st.type == 'directory' then
+      target = { file = util.join(p, 'war3map.' .. info.ext) }
+    elseif st and st.type == 'file' then
+      target = { inner = p .. '/war3map.' .. info.ext }
+    end
+  end
+  target = target or { file = util.join(util.dirname(manifest_path), 'root',
+    'war3map.' .. info.ext) }
+  M.create(target, code, '', manifest_path, function(entry, err)
+    if err then
+      if err:find('already', 1, true) then return open_existing_section(target, code) end
+      return util.error('WC3: ' .. err)
+    end
+    open_entry(entry)
+    util.info(('WC3: changed copy of %s in %s'):format(code,
+      util.basename(target.inner or target.file)))
+  end)
+end
+
+--- `:Wc3ObjectStandards [kind]`: the game's standard objects of a
+--- kind (ids from its SLK through the storage backend, names via
+--- OBJECT_NAMES). Pick one for its info, or a changed copy in the
+--- project's object file.
+function M.standards(kind_arg)
+  if not ensure_server() then return end
+  local function present(manifest_path, kind)
+    local info = STANDARD_KINDS[kind]
+    require('neowar.modelbackend').read(manifest_path, '', info.slk, false,
+      function(bytes, err)
+        if not bytes then
+          return util.error('WC3: ' .. tostring(err or ('cannot read ' .. info.slk)))
+        end
+        local ids = slk_ids(bytes)
+        if #ids == 0 then
+          return util.notify("WC3: no " .. kind .. " objects in the game's files.")
+        end
+        M.resolve(manifest_path, ids, function(resolved)
+          local items, targets = {}, {}
+          for i, code in ipairs(ids) do
+            local r = resolved[code]
+            items[i] = ('%s  %s (%s)'):format(code,
+              (r and r.name) or '(unnamed)', (r and r.kind) or kind)
+            targets[i] = code
+          end
+          vim.ui.select(items, { prompt = 'WC3 ' .. kind .. ' objects (standard) — open:' },
+            function(picked)
+              if not picked then return end
+              local code, r = nil, nil
+              for i, item in ipairs(items) do
+                if item == picked then
+                  code, r = targets[i], resolved[targets[i]]
+                  break
+                end
+              end
+              if not code then return end
+              vim.ui.select({ 'Info', 'Create changed copy', 'Cancel' },
+                { prompt = code .. ' —' }, function(action)
+                  if action == 'Create changed copy' then
+                    M._create_changed_copy(manifest_path, kind, code)
+                  elseif action == 'Info' then
+                    util.float({
+                      ('%s: %s (%s)'):format(code,
+                        (r and r.name) or '(unnamed)', (r and r.kind) or kind),
+                      'standard object — edit it by creating a changed copy',
+                    }, { title = 'WC3: Object', enter = true })
+                  end
+                end)
+            end)
+        end)
+      end)
+  end
+  local function with_kind(kind)
+    project.pick_manifest(nil, 'Standard objects of which project?', function(manifest_path)
+      if manifest_path then present(manifest_path, kind) end
+    end)
+  end
+  local kind = kind_arg and kind_arg:lower() or nil
+  if kind and STANDARD_KINDS[kind] then return with_kind(kind) end
+  if kind then
+    return util.notify('WC3: unknown kind ' .. kind
+      .. ' (unit, ability, item, upgrade, doodad, destructable)', vim.log.levels.WARN)
+  end
+  vim.ui.select({ 'unit', 'ability', 'item', 'upgrade', 'doodad', 'destructable' },
+    { prompt = 'Standard objects of which kind:' }, function(picked)
+      if picked then with_kind(picked) end
+    end)
 end
 
 return M

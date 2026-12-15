@@ -64,6 +64,7 @@ Classic (1.26a) game folder:
   `:Wc3ObjectBrowser` (pick an object, open its file at its section),
   `:Wc3ObjectInfo` (rawcodes resolved to names),
   `:Wc3ObjectNew` (add a custom object),
+  `:Wc3ObjectStandards` (the game's, with changed copies),
   `:Wc3AiCondition` (an AI condition parsed: phrase and errors),
   `:Wc3MergeMade`/`:Wc3MergeApply`/`:Wc3MergeDiscard` (a deprotected
   script's main/config beside the build's, and back), and
