@@ -161,6 +161,32 @@ else
   io.write('skip: xxd not found (:Wc3Hex checks)\n')
 end
 
+-- ------------------------------------------------------------ :Wc3SaveAs
+do
+  local src_copy = cmd_dir .. '/saveas-src.bin'
+  local payload = string.char(1, 2, 3) .. 'payload' .. string.char(0, 255)
+  write(src_copy, payload)
+  vim.cmd.edit(vim.fn.fnameescape(src_copy))
+  local dest_copy = cmd_dir .. '/saveas-out.bin'
+  commands.save_as(dest_copy)
+  check(read(dest_copy) == payload, ':Wc3SaveAs copies a file to the picked place')
+  commands.save_as(src_copy)
+  check(notified('that is the file itself'), ':Wc3SaveAs refuses the file itself')
+  vim.cmd('bwipeout!')
+
+  if has_map then
+    local save_map = cmd_dir .. '/maps/saveas.w3x'
+    write(save_map, assert(read(sample_map), 'cannot read the sample map'))
+    vim.cmd.edit('wc3map://' .. save_map .. '/war3map.w3i')
+    local dest_w3i = cmd_dir .. '/maps/out.w3i'
+    commands.save_as(dest_w3i)
+    local copied = read(dest_w3i) or ''
+    check(#copied > 20 and copied:sub(1, 1) ~= '[',
+      ':Wc3SaveAs copies an in-map file out as its saved bytes')
+    vim.cmd('bwipeout!')
+  end
+end
+
 -- ------------------------------------------------------------ images
 -- A 1x1 transparent PNG (base64; the server rejects bad CRCs).
 local PNG = vim.base64.decode(

@@ -53,6 +53,7 @@ Classic (1.26a) game folder:
   `:Wc3ShowLua` / `:Wc3ShowAngelScript` (a trigger's generated code,
   live), `:Wc3Split`, `:Wc3ModelConvert`, `:Wc3ImageConvert`,
   `:Wc3ImageInfo`, `:Wc3PreviewImage`, `:Wc3Hex` (xxd buffers),
+  `:Wc3SaveAs` (copy a file, in a map too, elsewhere),
   `:Wc3NewProject`, `:Wc3NewProjectFromMap`, `:Wc3MapInfo`,
   `:Wc3MapRestoreNames`, `:Wc3MapToFolder`, `:Wc3MapFiles`,
   `:Wc3Maps`, `:Wc3AssetPlan`, `:Wc3DeclarationsCheck`,

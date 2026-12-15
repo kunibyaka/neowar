@@ -1031,6 +1031,53 @@ function M.register_hex_autocmd()
   })
 end
 
+--- `:Wc3SaveAs [dest]`: copy the current file (inside a map too, via
+--- its saved bytes) to a place picked. Unsaved buffer edits are not
+--- taken, as the extension's provider read takes the file's bytes.
+function M.save_as(dest_arg)
+  local buf = vim.api.nvim_get_current_buf()
+  local name = vim.api.nvim_buf_get_name(buf)
+  local _, path = util.id_and_path(name)
+  if name:sub(1, 6) == 'xxd://' then
+    path = vim.b[buf].neowar_hex_path or path
+  end
+  if path == '' then
+    return util.notify('WC3: which file? (open one first)', vim.log.levels.WARN)
+  end
+  local is_map = name:sub(1, 9) == 'wc3map://'
+  local function proceed(dest)
+    if not dest or dest == '' then return end
+    dest = vim.fn.expand(dest)
+    if dest == path then
+      return util.notify('WC3: that is the file itself.', vim.log.levels.WARN)
+    end
+    local bytes
+    if is_map then
+      local args = server.wait_for(function(cb)
+        server.fs(protocol.FS_OP.READ, path, '', 0, '', function(ans, err) cb(ans, err) end)
+      end, 60000)
+      local ans = args and args[1]
+      if not ans or ans.error then
+        return util.error('WC3: cannot read ' .. path .. ': '
+          .. tostring((args and args[2]) or 'read failed'))
+      end
+      bytes = ans.data
+    else
+      local err
+      bytes, err = util.read_file(path)
+      if not bytes then return util.error('WC3: cannot read ' .. path .. ': ' .. tostring(err)) end
+    end
+    local ok, werr = util.write_file(dest, bytes)
+    if not ok then return util.error('WC3: cannot write ' .. dest .. ': ' .. tostring(werr)) end
+    util.info('WC3: saved a copy to ' .. dest)
+  end
+  if dest_arg and dest_arg ~= '' then return proceed(dest_arg) end
+  vim.ui.input({
+    prompt = 'Save As: ',
+    default = vim.uv.cwd() .. '/' .. util.basename(path),
+  }, proceed)
+end
+
 -- ------------------------------------------------------------ projects
 
 local function template_text()

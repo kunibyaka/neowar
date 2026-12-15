@@ -51,6 +51,7 @@ COMMANDS					*neowar-commands*
 :Wc3ImageInfo			Image version/encoding/mips
 :Wc3PreviewImage		Preview the image (converted PNG)
 :Wc3Hex [file]			Open a file as an xxd buffer (:w writes back)
+:Wc3SaveAs [dest]		Copy this file (in a map too) elsewhere
 :Wc3NewProject [dir]		New wc3.bni project in a folder
 :Wc3NewProjectFromMap [map]	New project from a .w3x/.w3m
 :Wc3MapInfo [map]		A map's info page data

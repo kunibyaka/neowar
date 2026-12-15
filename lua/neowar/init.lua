@@ -75,6 +75,8 @@ local function register_commands()
   cmd('Wc3PreviewImage', function() commands.preview_image() end, { desc = 'neowar: preview the image' })
   cmd('Wc3Hex', function(a) commands.hex(path_arg(a)) end,
     { nargs = '?', complete = 'file', desc = 'neowar: open a file in a hex buffer (xxd)' })
+  cmd('Wc3SaveAs', function(a) commands.save_as(first_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: copy this file elsewhere' })
   cmd('Wc3NewProject', function(a) commands.new_project(path_arg(a)) end,
     { nargs = '?', complete = 'dir', desc = 'neowar: new project in a folder' })
   cmd('Wc3NewProjectFromMap', function(a) commands.new_project_from_map(path_arg(a)) end,

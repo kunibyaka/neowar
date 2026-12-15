@@ -20,6 +20,7 @@
   resolves rawcodes to names/kinds in a float.
 - `:Wc3AiCondition` shows an AI condition's parsed phrase and
   validation errors for the `[condition]` at the cursor in a `.wai`.
+- `:Wc3SaveAs` copies the current file (inside a map too) elsewhere.
 - Tests: `spec_commands.lua` for the one-shot `:Wc3*` commands, and a
   working `NEOWAR_TEST_BUILD=1` fixture (`wc3 mcp map_new` makes the
   fixture's map files; a game folder is required).
