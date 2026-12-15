@@ -140,7 +140,9 @@ function M.build(arg, name)
         local log = table.concat({ result.out or '', result.err or '' }, '')
         if result.code == 2 then
           local n = 0
-          for _ in log:gmatch('^error: ', true) do n = n + 1 end
+          -- '^' anchors at the string start only, so count line starts
+          -- by way of a leading newline instead.
+          for _ in ('\n' .. log):gmatch('\nerror: ') do n = n + 1 end
           util.error(('WC3: built, with %d error%s in its script; see the WC3 Build buffer')
             :format(n, n == 1 and '' or 's'))
         elseif result.code == 0 then
@@ -852,7 +854,9 @@ function M.register_hex_autocmd()
       local name = vim.api.nvim_buf_get_name(buf)
       if not path then path = name:sub(8) end
       local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
-      local out = vim.system({ 'xxd', '-r', '-p' }, { stdin = text, text = false }):wait()
+      -- The buffer shows xxd's default format (offsets + ASCII), so
+      -- reverse that; '-p' would read the offset column as hex bytes.
+      local out = vim.system({ 'xxd', '-r' }, { stdin = text, text = false }):wait()
       if out.code ~= 0 then
         return util.error('WC3: xxd -r failed: ' .. tostring(out.stderr))
       end
