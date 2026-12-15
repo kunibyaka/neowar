@@ -28,6 +28,9 @@
   project's code first.
 - `:Wc3ImageGridCut` cuts a picture sheet into cells (guessed or
   typed grid) in `<stem>_cells/` beside it.
+- `:Wc3StopTestMap` stops the running Test Map game.
+- `:Wc3RevealFolder` opens the current file's folder in the OS file
+  manager.
 - Tests: `spec_commands.lua` for the one-shot `:Wc3*` commands, and a
   working `NEOWAR_TEST_BUILD=1` fixture (`wc3 mcp map_new` makes the
   fixture's map files; a game folder is required).

@@ -40,6 +40,8 @@ local function register_commands()
     { desc = 'neowar: stop the running build' })
   cmd('Wc3TestMap', function(a) commands.test_map(first_arg(a)) end,
     { nargs = '?', desc = 'neowar: build and run the map in the game' })
+  cmd('Wc3StopTestMap', function() commands.stop_test_map() end,
+    { desc = 'neowar: stop the running Test Map game' })
   cmd('Wc3ProjectInfo', function(a) commands.project_info(first_arg(a)) end,
     { nargs = '?', desc = 'neowar: project settings and Test Map state' })
   cmd('Wc3ProjectSettings', function(a) commands.project_info(first_arg(a)) end,
@@ -79,6 +81,8 @@ local function register_commands()
     { nargs = '?', complete = 'file', desc = 'neowar: open a file in a hex buffer (xxd)' })
   cmd('Wc3SaveAs', function(a) commands.save_as(first_arg(a)) end,
     { nargs = '?', complete = 'file', desc = 'neowar: copy this file elsewhere' })
+  cmd('Wc3RevealFolder', function(a) commands.reveal_folder(first_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = "neowar: open the file's folder in the OS file manager" })
   cmd('Wc3NewProject', function(a) commands.new_project(path_arg(a)) end,
     { nargs = '?', complete = 'dir', desc = 'neowar: new project in a folder' })
   cmd('Wc3NewProjectFromMap', function(a) commands.new_project_from_map(path_arg(a)) end,

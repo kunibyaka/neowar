@@ -206,6 +206,21 @@ function M.register_build_on_save()
   })
 end
 
+--- The running game's terminal job ({job=, buf=}), or nil.
+--- `:Wc3StopTestMap` stops it; TermClose clears it.
+M._test_job = nil
+
+--- Stop the running Test Map game.
+function M.stop_test_map()
+  local job = M._test_job
+  if not job then
+    return util.notify('WC3: no game is running.', vim.log.levels.WARN)
+  end
+  M._test_job = nil
+  pcall(vim.fn.jobstop, job.job)
+  util.info('WC3: stopping the game...')
+end
+
 --- Stop the running build (or Test Map preparation).
 function M.stop_build()
   if not running_job then
@@ -281,10 +296,12 @@ function M.test_map(arg)
             border = 'rounded', title = 'Warcraft III', title_pos = 'left',
           })
           local cmd = vim.list_extend({ launch.program }, launch.args or {})
-          vim.fn.termopen(cmd, { cwd = launch.cwd })
+          local job = vim.fn.termopen(cmd, { cwd = launch.cwd })
+          M._test_job = { job = job, buf = buf }
           vim.api.nvim_create_autocmd('TermClose', {
             buffer = buf,
             callback = function()
+              if M._test_job and M._test_job.job == job then M._test_job = nil end
               if vim.api.nvim_win_is_valid(win) then
                 pcall(vim.api.nvim_win_close, win, true)
               end
@@ -1672,6 +1689,24 @@ function M.save_as(dest_arg)
     prompt = 'Save As: ',
     default = vim.uv.cwd() .. '/' .. util.basename(path),
   }, proceed)
+end
+
+--- `:Wc3RevealFolder [path]`: open the current file's folder (or the
+--- given file's/folder's) in the OS file manager.
+function M.reveal_folder(arg_path)
+  local path = arg_path
+  if not path or path == '' then path = current_path() end
+  if not path or path == '' then
+    return util.notify('WC3: open a file first (or name one).', vim.log.levels.WARN)
+  end
+  path = vim.fn.expand(path)
+  local st = vim.uv.fs_stat(path)
+  local dir = (st and st.type == 'directory') and path or util.dirname(path)
+  if vim.ui.open then
+    vim.ui.open('file://' .. dir)
+  else
+    vim.system({ 'xdg-open', dir }, {}, function() end)
+  end
 end
 
 -- ------------------------------------------------------------ projects

@@ -187,6 +187,21 @@ do
   end
 end
 
+-- ------------------------------------------------------------ :Wc3RevealFolder
+do
+  local rf_file = cmd_dir .. '/reveal-me.txt'
+  write(rf_file, 'reveal me\n')
+  vim.cmd.edit(vim.fn.fnameescape(rf_file))
+  opened = {}
+  commands.reveal_folder(nil)
+  check(opened[#opened] == 'file://' .. cmd_dir,
+    ":Wc3RevealFolder opens the current file's folder")
+  commands.reveal_folder(fixture .. '/src')
+  check(opened[#opened] == 'file://' .. fixture .. '/src',
+    ':Wc3RevealFolder opens a named folder')
+  vim.cmd('bwipeout!')
+end
+
 -- ------------------------------------------------------------ images
 -- A 1x1 transparent PNG (base64; the server rejects bad CRCs).
 local PNG = vim.base64.decode(
@@ -906,6 +921,22 @@ if has_cli and has_map then
     ':Wc3StopBuild clears the running state once stopped')
 else
   io.write('skip: CLI/sample-map-dependent stop-build checks\n')
+end
+
+-- ------------------------------------------------------------ :Wc3StopTestMap
+commands.stop_test_map()
+check(notified('no game is running'), ':Wc3StopTestMap says when no game is running')
+do
+  -- No runner exists on this box to run a real game; a stand-in job
+  -- exercises the same stop path (jobstop + state clearing).
+  local fake_job = vim.fn.jobstart('sleep 30')
+  commands._test_job = { job = fake_job }
+  commands.stop_test_map()
+  check(notified('stopping the game') and commands._test_job == nil,
+    ':Wc3StopTestMap stops and clears the game job')
+  check(wait_until(function()
+    return vim.fn.jobwait({ fake_job }, 0)[1] ~= -1
+  end, 10000), ':Wc3StopTestMap\'s job actually exited')
 end
 
 -- ------------------------------------------------------------ restart (last: it replaces the session's server)
