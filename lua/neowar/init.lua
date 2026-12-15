@@ -108,6 +108,12 @@ local function register_commands()
     { nargs = '*', desc = 'neowar: rawcodes resolved to names/kinds' })
   cmd('Wc3AiCondition', function(a) commands.ai_condition(a.args ~= '' and a.args or nil) end,
     { nargs = '*', desc = "neowar: an AI condition parsed (name/phrase/errors)" })
+  cmd('Wc3MergeMade', function(a) commands.merge_made(first_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = "neowar: a script's main/config beside the build's" })
+  cmd('Wc3MergeApply', function() commands.merge_apply() end,
+    { desc = "neowar: put the merge's main/config back into its file" })
+  cmd('Wc3MergeDiscard', function() commands.merge_discard() end,
+    { desc = 'neowar: close the merge without applying' })
   cmd('Wc3Txt2Preview', function() commands.txt2_preview() end,
     { desc = 'neowar: preview a .txt2 as HTML in the browser' })
   cmd('Wc3TriggerView', function(a) commands.trigger_view(path_arg(a)) end,

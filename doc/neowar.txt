@@ -77,6 +77,9 @@ COMMANDS					*neowar-commands*
 :Wc3ObjectBrowser [proj|map]	Objects of the project/map (open one)
 :Wc3ObjectInfo [rawcode...]	Rawcodes resolved to names/kinds
 :Wc3AiCondition [expr]		An AI condition parsed (phrase/errors)
+:Wc3MergeMade [file]		A script's main/config beside the build's
+:Wc3MergeApply			Put the merge back into its file
+:Wc3MergeDiscard		Close the merge without applying
 
 Not in neowar (no TUI form): the World Editor / model viewer /
 console / UI-editor webviews, the DAP debugger, background removal,

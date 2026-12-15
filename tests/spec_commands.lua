@@ -626,6 +626,101 @@ else
   io.write('skip: game-dependent ai-condition checks (NEOWAR_TEST_GAME unset)\n')
 end
 
+-- ------------------------------------------------------------ merge made/apply/discard (+ move)
+if has_map then
+  local mb = fixture .. '/mapbuild'
+  local script_text = table.concat({
+    'globals', '    integer MyVar = 0', 'endglobals', '',
+    'function InitGlobals takes nothing returns nothing',
+    '    set MyVar = 5', 'endfunction', '',
+    'function MyFunc takes nothing returns nothing', 'endfunction', '',
+    'function main takes nothing returns nothing',
+    '    call InitGlobals()', '    call MyFunc()', 'endfunction', '',
+    'function config takes nothing returns nothing', 'endfunction', '',
+  }, '\n')
+  local script = mb .. '/src/script.j'
+  write(script, script_text)
+  vim.cmd.edit(vim.fn.fnameescape(script))
+  wait_until(function() return server.state.tokens[script] ~= nil end, 30000)
+  local suri = vim.uri_from_fname(script)
+  local lname = 'wc3merge://script.j?' .. suri
+  local rname = 'wc3made://script.j?' .. suri
+  commands.merge_made(nil)
+  check(wait_until(function() return vim.fn.bufnr(lname) ~= -1 end, 60000),
+    ':Wc3MergeMade opens the merge (left)')
+  local lbuf = vim.fn.bufnr(lname)
+  local ltext = lbuf ~= -1 and buf_text_of(lbuf) or ''
+  check(ltext:find('set MyVar = 5', 1, true) ~= nil
+    and ltext:find('call InitGlobals()', 1, true) == nil,
+    ':Wc3MergeMade left inlines what main calls')
+  local rbuf = vim.fn.bufnr(rname)
+  check(rbuf ~= -1 and buf_text_of(rbuf):find('SetCameraBounds', 1, true) ~= nil,
+    ":Wc3MergeMade right is the build's script")
+  local mns = vim.api.nvim_create_namespace('neowar-merge')
+  check(lbuf ~= -1 and #vim.api.nvim_buf_get_extmarks(lbuf, mns, 0, -1, {}) > 0,
+    ':Wc3MergeMade marks lines the build also makes')
+  if lbuf ~= -1 then
+    local lwin = vim.fn.bufwinid(lbuf)
+    if lwin ~= -1 then vim.api.nvim_set_current_win(lwin) end
+    local llines = vim.api.nvim_buf_get_lines(lbuf, 0, -1, false)
+    for i, l in ipairs(llines) do llines[i] = l:gsub('set MyVar = 5', 'set MyVar = 7') end
+    vim.api.nvim_buf_set_lines(lbuf, 0, -1, false, llines)
+  end
+  commands.merge_apply()
+  local sbuf = vim.fn.bufnr(script)
+  check(wait_until(function()
+    return sbuf ~= -1 and buf_text_of(sbuf):find('set MyVar = 7', 1, true) ~= nil
+  end, 60000), ':Wc3MergeApply puts the merged main/config back')
+  check(sbuf ~= -1 and buf_text_of(sbuf):find('function InitGlobals', 1, true) ~= nil,
+    ":Wc3MergeApply keeps the file's own functions")
+  check(vim.fn.bufnr(lname) == -1, ':Wc3MergeApply closes the merge')
+
+  if sbuf ~= -1 then
+    local swin = vim.fn.bufwinid(sbuf)
+    if swin ~= -1 then vim.api.nvim_set_current_win(swin) end
+  end
+  commands.merge_made(nil)
+  check(wait_until(function() return vim.fn.bufnr(lname) ~= -1 end, 60000),
+    ':Wc3MergeMade reopens the merge')
+  local lb2 = vim.fn.bufnr(lname)
+  local lw = lb2 ~= -1 and vim.fn.bufwinid(lb2) or -1
+  if lw ~= -1 then vim.api.nvim_set_current_win(lw) end
+  commands.merge_discard()
+  check(vim.fn.bufnr(lname) == -1, ':Wc3MergeDiscard closes the merge without applying')
+
+  -- A root's own war3map.j (its project's only script): moved into
+  -- the code first, then merged.
+  local mv = cmd_dir .. '/moveme'
+  write(mv .. '/wc3.bni', '[project]\n'
+    .. (has_game and ('game=' .. game .. '\n') or '') .. '\n[map]\nroot=root\n')
+  for _, f in ipairs({ 'war3map.w3i', 'war3map.w3e', 'war3map.doo', 'war3mapUnits.doo', 'war3map.wts' }) do
+    local bytes = read(mb .. '/root/' .. f)
+    if bytes then write(mv .. '/root/' .. f, bytes) end
+  end
+  local root_script = mv .. '/root/war3map.j'
+  write(root_script, script_text)
+  vim.cmd.edit(vim.fn.fnameescape(root_script))
+  wait_until(function() return server.state.tokens[root_script] ~= nil end, 30000)
+  local moved = mv .. '/src/war3map.j'
+  local m_lname = 'wc3merge://war3map.j?' .. vim.uri_from_fname(moved)
+  select_pick = 'Move and Merge'
+  commands.merge_made(nil)
+  local moved_ok = wait_until(function() return vim.uv.fs_stat(moved) ~= nil end, 60000)
+  select_pick = nil
+  check(moved_ok and vim.uv.fs_stat(root_script) == nil,
+    ':Wc3MergeMade moves a root war3map.j into the code')
+  check(((read(mv .. '/wc3.bni') or ''):find('sources=src', 1, true) ~= nil),
+    ':Wc3MergeMade adds sources=src to wc3.bni')
+  check(wait_until(function() return vim.fn.bufnr(m_lname) ~= -1 end, 60000),
+    ':Wc3MergeMade merges after the move')
+  local mlb = vim.fn.bufnr(m_lname)
+  local mw = mlb ~= -1 and vim.fn.bufwinid(mlb) or -1
+  if mw ~= -1 then vim.api.nvim_set_current_win(mw) end
+  commands.merge_discard()
+else
+  io.write('skip: sample-map-dependent merge checks\n')
+end
+
 -- ------------------------------------------------------------ server floats + roots
 close_floats()
 commands.server_status()

@@ -21,6 +21,10 @@
 - `:Wc3AiCondition` shows an AI condition's parsed phrase and
   validation errors for the `[condition]` at the cursor in a `.wai`.
 - `:Wc3SaveAs` copies the current file (inside a map too) elsewhere.
+- `:Wc3MergeMade`/`:Wc3MergeApply`/`:Wc3MergeDiscard`: a deprotected
+  script's main/config beside the build's (marked where they match),
+  and back into the file; a root's own `war3map.j` is moved into the
+  project's code first.
 - Tests: `spec_commands.lua` for the one-shot `:Wc3*` commands, and a
   working `NEOWAR_TEST_BUILD=1` fixture (`wc3 mcp map_new` makes the
   fixture's map files; a game folder is required).

@@ -617,6 +617,287 @@ function M.ai_condition(expr_arg)
   server.loaded(ask)
 end
 
+-- ------------------------------------------------------------ merge
+
+-- A deprotected map script's main/config beside the build's, and back
+-- (`wc3.mergeMade`/`Apply`/`Discard` upstream): CONTENT 'merge' gives
+-- {left, right} (left: the file's main/config with what they call put
+-- in; right: the build's, with the file's own of World Editor's put
+-- in), 'merge apply\n<left>' the file with the merge put back.
+local merge_texts = {} -- source uri -> {left=, right=, src=path}
+
+local function merge_names(src_path)
+  local uri = vim.uri_from_fname(src_path)
+  local base = util.basename(src_path)
+  return 'wc3merge://' .. base .. '?' .. uri, 'wc3made://' .. base .. '?' .. uri, uri
+end
+
+local function merge_trim(l)
+  return (l:gsub('^%s+', ''):gsub('%s+$', ''))
+end
+
+local function merge_plain(t)
+  if t == '' or t:sub(1, 2) == '//' then return true end
+  local word = t:match('^(%a+)')
+  return word == 'function' or word == 'endfunction'
+end
+
+--- Mark lines present on both sides (each once, function/comment/
+--- blank lines aside): the ones Apply takes out of the left.
+local function merge_mark_pair(uri)
+  local st = merge_texts[uri]
+  if not st then return end
+  local lname, rname = merge_names(st.src)
+  local lbuf, rbuf = vim.fn.bufnr(lname), vim.fn.bufnr(rname)
+  if lbuf == -1 or rbuf == -1 then return end
+  local ns = vim.api.nvim_create_namespace('neowar-merge')
+  local function mark(buf, mine, other)
+    vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+    local counts = {}
+    for _, l in ipairs(other) do
+      local t = merge_trim(l)
+      if not merge_plain(t) then counts[t] = (counts[t] or 0) + 1 end
+    end
+    for i, l in ipairs(mine) do
+      local t = merge_trim(l)
+      if not merge_plain(t) and counts[t] and counts[t] > 0 then
+        counts[t] = counts[t] - 1
+        pcall(vim.api.nvim_buf_set_extmark, buf, ns, i - 1, 0,
+          { end_row = i, end_col = 0, hl_group = 'DiffDelete', hl_eol = true })
+      end
+    end
+  end
+  local left_lines = vim.api.nvim_buf_get_lines(lbuf, 0, -1, false)
+  local right_lines = vim.api.nvim_buf_get_lines(rbuf, 0, -1, false)
+  mark(lbuf, left_lines, right_lines)
+  mark(rbuf, right_lines, left_lines)
+end
+
+local function merge_open(src_path, left, right)
+  local lname, rname, uri = merge_names(src_path)
+  merge_texts[uri] = { left = left, right = right, src = src_path }
+  local lbuf = util.scratch(lname, left, 'jass', false)
+  vim.b[lbuf].neowar_merge_src = uri
+  local rbuf = util.scratch(rname, right, 'jass', true)
+  vim.b[rbuf].neowar_merge_src = uri
+  vim.cmd('split')
+  vim.api.nvim_win_set_buf(0, rbuf)
+  vim.cmd('vsplit')
+  vim.api.nvim_win_set_buf(0, lbuf)
+  merge_mark_pair(uri)
+  local remark = util.debounce(150, function() merge_mark_pair(uri) end)
+  vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI' }, {
+    buffer = lbuf,
+    callback = remark,
+  })
+end
+
+local function merge_close(uri)
+  local st = merge_texts[uri]
+  if not st then return end
+  local lname, rname = merge_names(st.src)
+  for _, name in ipairs({ lname, rname }) do
+    local b = vim.fn.bufnr(name)
+    if b ~= -1 then pcall(vim.api.nvim_buf_delete, b, { force = true }) end
+  end
+  merge_texts[uri] = nil
+end
+
+--- The merge uri of the current buffer (a merge side, or its source
+--- file while a merge of it is open), or nil.
+local function merge_src_of_current()
+  local buf = vim.api.nvim_get_current_buf()
+  local uri = vim.b[buf].neowar_merge_src
+  if uri and merge_texts[uri] then return uri end
+  local _, path = util.id_and_path(vim.api.nvim_buf_get_name(buf))
+  if path ~= '' then
+    local u = vim.uri_from_fname(path)
+    if merge_texts[u] then return u end
+  end
+  return nil
+end
+
+local function merge_has_main_config(path)
+  local text
+  local buf = vim.fn.bufnr(path)
+  if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
+    text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+  else
+    text = util.read_file(path) or ''
+  end
+  for line in (text .. '\n'):gmatch('([^\n]*)\n') do
+    if line:match('^%s*function%s+main[%s%(]') or line:match('^%s*function%s+config[%s%(]') then
+      return true
+    end
+  end
+  return false
+end
+
+--- A root's war3map.j moved into the project's code (asked first):
+--- into the first folder of `[code] sources=`, else `src` (added to
+--- sources= in wc3.bni). `cb(new_path|nil)`.
+local function merge_move(manifest_path, src_path, cb)
+  local root = util.dirname(manifest_path)
+  local text = manifest_text(manifest_path)
+  local raws = manifest.get(text, 'code', 'sources')
+  local folder = nil
+  for _, raw in ipairs(raws) do
+    local f = manifest.unvalue(raw)
+    if f ~= '' and not f:find('[*?]') and not f:find('%[') then
+      local st = vim.uv.fs_stat(util.join(root, f))
+      if (st and st.type == 'directory') or (not st and util.ext_of(f) == '') then
+        folder = f
+        break
+      end
+    end
+  end
+  local dir = folder or 'src'
+  local to = util.join(root, dir, util.basename(src_path))
+  local rel = project.relative(root, to)
+  if vim.uv.fs_stat(to) then
+    util.error('WC3: Merge: ' .. rel .. ' is there already: move '
+      .. util.basename(src_path) .. " into the project's code yourself")
+    return cb(nil)
+  end
+  local what = folder and ('Move it to ' .. rel .. '?')
+    or ('Move it to ' .. rel .. ' and add sources=' .. dir .. ' under [code] in wc3.bni?')
+  vim.ui.select({ 'Move and Merge', 'Cancel' }, {
+    prompt = util.basename(src_path)
+      .. " is the map's own script: a build keeps it as it is, so there's nothing to merge it with. "
+      .. what,
+  }, function(picked)
+    if picked ~= 'Move and Merge' then return cb(nil) end
+    vim.fn.mkdir(util.dirname(to), 'p')
+    if not os.rename(src_path, to) then
+      util.error('WC3: Merge: ' .. util.basename(src_path) .. ' was not moved')
+      return cb(nil)
+    end
+    if not folder then
+      local new_raws = vim.deepcopy(raws)
+      new_raws[#new_raws + 1] = manifest.value(dir)
+      local new_text = manifest.set(text, 'code', 'sources', new_raws)
+      local bbuf = vim.fn.bufnr(manifest_path)
+      if bbuf ~= -1 and vim.api.nvim_buf_is_loaded(bbuf) then
+        vim.api.nvim_buf_set_lines(bbuf, 0, -1, false,
+          vim.split(new_text, '\n', { plain = true }))
+        pcall(vim.api.nvim_buf_call, bbuf, function() vim.cmd.write() end)
+      else
+        util.write_file(manifest_path, new_text)
+      end
+    end
+    local oldbuf = vim.fn.bufnr(src_path)
+    if oldbuf ~= -1 then pcall(vim.api.nvim_buf_delete, oldbuf, { force = true }) end
+    vim.cmd.edit(vim.fn.fnameescape(to))
+    cb(to)
+  end)
+end
+
+--- `:Wc3MergeMade [file]`: the file's main/config beside the build's
+--- (left editable, right the made script), for a deprotected script.
+function M.merge_made(arg_path)
+  local src_path = arg_path
+  if not src_path or src_path == '' then
+    local uri = merge_src_of_current()
+    src_path = uri and merge_texts[uri].src or current_path()
+  end
+  if not src_path or not util.has_ext(src_path, 'j') then
+    return util.notify('WC3: open a JASS file with main/config first.', vim.log.levels.WARN)
+  end
+  if vim.fn.bufnr(src_path) == -1 then
+    vim.cmd.edit(vim.fn.fnameescape(src_path))
+  end
+  if not merge_has_main_config(src_path) then
+    return util.notify('WC3: this file has no main/config to merge.', vim.log.levels.WARN)
+  end
+  local function ask(attempts_left)
+    server.loaded(function()
+      server.query(Q.CONTENT, src_path, 0, 0, 'merge', 300000, function(answer)
+        if not answer or not answer.text or answer.text == '' then
+          return util.error('WC3: the language server did not answer.')
+        end
+        local ok, v = pcall(vim.json.decode, answer.text)
+        if not ok or type(v) ~= 'table' then
+          return util.error('WC3: the language server did not answer.')
+        end
+        if type(v.move) == 'string' and v.move ~= '' then
+          if attempts_left <= 0 then
+            return util.error('WC3: Merge: the server still sees it as the map\'s own script')
+          end
+          return merge_move(v.move, src_path, function(moved)
+            if not moved then return end
+            src_path = moved
+            vim.defer_fn(function() ask(attempts_left - 1) end, 250)
+          end)
+        end
+        if type(v.error) == 'string' and v.error ~= '' then
+          return util.error('WC3: Merge: ' .. v.error)
+        end
+        if type(v.left) ~= 'string' or type(v.right) ~= 'string' then
+          return util.error('WC3: the language server did not answer.')
+        end
+        merge_open(src_path, v.left, v.right)
+      end)
+    end)
+  end
+  ask(40)
+end
+
+--- `:Wc3MergeApply`: put the merge's left text back into its file
+--- (left unsaved, as the extension's edit is), and close the merge.
+function M.merge_apply()
+  local uri = merge_src_of_current()
+  if not uri then
+    return util.notify('WC3: no merge is open here (:Wc3MergeMade first).', vim.log.levels.WARN)
+  end
+  local st = merge_texts[uri]
+  local lname = (merge_names(st.src))
+  local lbuf = vim.fn.bufnr(lname)
+  local left_text = lbuf ~= -1
+    and (table.concat(vim.api.nvim_buf_get_lines(lbuf, 0, -1, false), '\n') .. '\n')
+    or st.left
+  server.loaded(function()
+    server.query(Q.CONTENT, st.src, 0, 0, 'merge apply\n' .. left_text, 300000, function(answer)
+      if not answer or not answer.text then
+        return util.error('WC3: the language server did not answer.')
+      end
+      local ok, v = pcall(vim.json.decode, answer.text)
+      if not ok or type(v) ~= 'table' then
+        return util.error('WC3: the language server did not answer.')
+      end
+      if type(v.error) == 'string' and v.error ~= '' then
+        return util.error('WC3: Merge: ' .. v.error)
+      end
+      if type(v.text) ~= 'string' then
+        return util.error('WC3: the language server did not answer.')
+      end
+      local sbuf = vim.fn.bufnr(st.src)
+      if sbuf == -1 then
+        vim.cmd.edit(vim.fn.fnameescape(st.src))
+        sbuf = vim.fn.bufnr(st.src)
+      end
+      local lines = vim.split(v.text:gsub('\r\n', '\n'), '\n', { plain = true })
+      if lines[#lines] == '' then lines[#lines] = nil end
+      vim.api.nvim_buf_set_lines(sbuf, 0, -1, false, lines)
+      vim.bo[sbuf].modified = true
+      merge_close(uri)
+      local win = vim.fn.bufwinid(sbuf)
+      if win ~= -1 then vim.api.nvim_set_current_win(win) end
+      util.info('WC3: merge applied to ' .. util.basename(st.src))
+    end)
+  end)
+end
+
+--- `:Wc3MergeDiscard`: close the merge without applying.
+function M.merge_discard()
+  local uri = merge_src_of_current()
+  if not uri then
+    return util.notify('WC3: no merge is open here.', vim.log.levels.WARN)
+  end
+  local base = util.basename(merge_texts[uri].src)
+  merge_close(uri)
+  util.info('WC3: merge discarded for ' .. base)
+end
+
 -- ------------------------------------------------------------ fix
 
 --- Apply protocol locations ({id, range, name=newText}) as edits:

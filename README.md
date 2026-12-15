@@ -61,7 +61,9 @@ Classic (1.26a) game folder:
   `:Wc3RootsChanged`, `:Wc3Txt2Preview`, `:Wc3McpConfig`,
   `:Wc3ObjectBrowser` (pick an object, open its file at its section),
   `:Wc3ObjectInfo` (rawcodes resolved to names),
-  `:Wc3AiCondition` (an AI condition parsed: phrase and errors), and
+  `:Wc3AiCondition` (an AI condition parsed: phrase and errors),
+  `:Wc3MergeMade`/`:Wc3MergeApply`/`:Wc3MergeDiscard` (a deprotected
+  script's main/config beside the build's, and back), and
   `:Wc3BuildServer` (below).
 - **Buffer editors (phase 2)**: the trigger editor as buffers
   (`:Wc3TriggerView` — tree + trigger view over `TRIGGER_VIEW/EDIT/
