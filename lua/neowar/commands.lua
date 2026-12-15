@@ -1,8 +1,8 @@
 -- The `:Wc3*` commands. Each mirrors the VS Code command of the same
 -- name in `extension.js` (and friends), adapted to buffers/floats/
 -- terminals. Visual editors that have no terminal form (World
--- Editor, model viewer, UI editor, console) are phase-2 stubs that
--- say so; the text forms below cover their files.
+-- Editor, model viewer, UI editor, console) have no TUI form and are
+-- deliberately not offered; the text forms below cover their files.
 
 local util = require('neowar.util')
 local server = require('neowar.server')
@@ -411,7 +411,12 @@ local function show_code(kind)
   vim.cmd('vsplit')
   vim.api.nvim_win_set_buf(0, buf)
   require('neowar.lsp').start_client(buf)
-  server.query(shown.query, src_id, math.max(pos[1] - 1, 0), pos[2], '', nil, function(answer)
+  local qtext = ''
+  if util.ext_of(path) == 'wtg' then
+    local picked = require('neowar.triggers').picked_for(src_id)
+    qtext = tostring(math.max((picked or 1) - 1, 0))
+  end
+  server.query(shown.query, src_id, math.max(pos[1] - 1, 0), pos[2], qtext, nil, function(answer)
     if answer and answer.text then
       util.scratch(uri, answer.text, shown.ft, true)
     end
@@ -1270,11 +1275,17 @@ function M.restart_server()
   server.stop()
   local ok, reason = server.ensure()
   if not ok then return util.error('neowar: ' .. (reason or 'cannot restart')) end
-  -- Re-open tracked documents is the client's job on its restart;
-  -- here the shim's docs were cleared by on_exit. Ask the client to
-  -- re-attach by restarting it: stop clients named neowar.
+  -- The shim's docs were cleared by on_exit: stop the client and
+  -- re-attach every supported buffer so didOpen goes out again.
   for _, client in ipairs(vim.lsp.get_clients({ name = 'neowar' })) do
-    client.stop()
+    pcall(function() client:stop() end)
+  end
+  local lsp = require('neowar.lsp')
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(buf)
+      and require('neowar.lang').supported(vim.bo[buf].filetype) then
+      lsp.start_client(buf)
+    end
   end
   util.info('WC3: server restarted')
 end
@@ -1326,20 +1337,14 @@ function M.mcp_config()
   util.float(lines, { title = 'WC3: MCP', enter = true, filetype = 'jsonc' })
 end
 
--- Phase-2 stubs: buffer editors over the same server queries.
+-- Phase-2 buffer editors (delegates; implementations in their modules).
 
-local function phase2(what)
-  util.notify('WC3: ' .. what .. ' is a phase-2 buffer editor; for now edit the text '
-    .. 'form (:Wc3ShowJass for a trigger\'s code).', vim.log.levels.WARN)
-end
-
-function M.trigger_view() phase2('the visual trigger editor') end
-function M.slk_table() phase2('the SLK table editor') end
-function M.storage() phase2("the game's files explorer") end
-function M.world_editor() phase2('the World Editor') end
-function M.model_viewer() phase2('the model viewer') end
-function M.publish() phase2('Publish to WarRaft (needs a token; see README)') end
-function M.publish_asset() phase2('Publish Asset to WarRaft (see :Wc3AssetPlan)') end
+function M.trigger_view(arg) require('neowar.triggers').open(arg) end
+function M.slk_table(arg) require('neowar.slk').open(arg) end
+function M.storage(arg) require('neowar.storage').open(arg) end
+function M.extract_triggers(arg) require('neowar.extract').extract(arg) end
+function M.custom_piece(arg) require('neowar.triggers').open_piece_command(arg) end
+function M.convert_custom_text() require('neowar.triggers').convert_custom_command() end
 
 M._views = {}
 

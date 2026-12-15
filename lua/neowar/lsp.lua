@@ -1227,6 +1227,20 @@ function M.wire()
   end
 end
 
+--- Attach `bufnr` if needed and wait until the server tracks its
+--- document (its `didOpen` has been sent). Commands that query the
+--- server directly (SLK table, trigger view, extract) call this so a
+--- just-opened file is known before the first question.
+function M.ensure_attached(bufnr)
+  local uri = vim.uri_from_bufnr(bufnr)
+  local id = util.id_and_path(uri)
+  if server.state.tracked[id] ~= nil then return true end
+  M.start_client(bufnr)
+  return vim.wait(5000, function()
+    return server.state.tracked[id] ~= nil
+  end, 25, false)
+end
+
 --- Start (or attach a buffer to) the single neowar LSP client.
 function M.start_client(bufnr)
   if not server.is_running() then

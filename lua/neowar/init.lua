@@ -61,7 +61,7 @@ local function register_commands()
     for _, f in ipairs(a.fargs) do
       if f:match('^quality=%d+$') then
         quality = tonumber(f:sub(9))
-      elseif not format and f:match('^(blp|png|jpg|jpeg|tga)$') then
+      elseif not format and (f == 'blp' or f == 'png' or f == 'jpg' or f == 'jpeg' or f == 'tga') then
         format = f == 'jpeg' and 'jpg' or f
       else
         files[#files + 1] = f
@@ -100,13 +100,18 @@ local function register_commands()
   cmd('Wc3McpConfig', function() commands.mcp_config() end, { desc = 'neowar: .mcp.json for `wc3 mcp`' })
   cmd('Wc3Txt2Preview', function() commands.txt2_preview() end,
     { desc = 'neowar: preview a .txt2 as HTML in the browser' })
-  cmd('Wc3TriggerView', function() commands.trigger_view() end, { desc = 'neowar: visual trigger editor (phase 2)' })
-  cmd('Wc3SlkTable', function() commands.slk_table() end, { desc = 'neowar: SLK table editor (phase 2)' })
-  cmd('Wc3Storage', function() commands.storage() end, { desc = "neowar: explore the game's files (phase 2)" })
-  cmd('Wc3WorldEditor', function() commands.world_editor() end, { desc = 'neowar: World Editor (phase 2/external)' })
-  cmd('Wc3ModelViewer', function() commands.model_viewer() end, { desc = 'neowar: model viewer (phase 2/external)' })
-  cmd('Wc3Publish', function() commands.publish() end, { desc = 'neowar: publish to WarRaft (phase 2)' })
-  cmd('Wc3PublishAsset', function() commands.publish_asset() end, { desc = 'neowar: publish an asset (phase 2)' })
+  cmd('Wc3TriggerView', function(a) commands.trigger_view(path_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: the trigger editor (buffer UI)' })
+  cmd('Wc3SlkTable', function(a) commands.slk_table(path_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: the SLK table (buffer UI)' })
+  cmd('Wc3Storage', function(a) commands.storage(first_arg(a)) end,
+    { nargs = '?', desc = "neowar: explore the game's files" })
+  cmd('Wc3ExtractTriggers', function(a) commands.extract_triggers(path_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: extract a map\'s triggers into project files' })
+  cmd('Wc3CustomPiece', function(a) commands.custom_piece(a.args ~= '' and { path = a.args } or nil) end,
+    { nargs = '?', desc = 'neowar: open a trigger\'s custom-script piece (or header)' })
+  cmd('Wc3ConvertCustomText', function() commands.convert_custom_text() end,
+    { desc = 'neowar: convert the trigger to custom text' })
 end
 
 local done = false

@@ -12,10 +12,22 @@ function M.value(v)
 end
 
 --- A value as written, read back: a JASS string unquoted, else trimmed.
+--- (Manual scan: Lua patterns have no alternation.)
 function M.unvalue(raw)
   local t = raw:match('^%s*(.-)%s*$') or raw
-  local inner = t:match('^"((?:[^"\\]|\\.)*)"$')
-  if not inner then return t end
+  if #t < 2 or t:sub(1, 1) ~= '"' or t:sub(-1) ~= '"' then return t end
+  local inner = t:sub(2, -2)
+  local i = 1
+  while i <= #inner do
+    local c = inner:sub(i, i)
+    if c == '\\' then
+      i = i + 2
+    elseif c == '"' then
+      return t -- an unescaped quote inside: not one JASS string
+    else
+      i = i + 1
+    end
+  end
   return (inner:gsub('\\(.)', function(c)
     if c == 'n' then return '\n'
     elseif c == 'r' then return '\r'

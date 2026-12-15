@@ -122,6 +122,9 @@ function M.id_and_path(uri)
   if uri:sub(1, 7) == 'file://' then
     local path = vim.uri_to_fname(uri)
     return path, path
+  elseif not uri:find('://', 1, true) then
+    -- A plain buffer name (Neovim names file buffers by path, not URI).
+    return uri, uri
   elseif uri:sub(1, 9) == 'wc3map://' then
     local path = uri:sub(10) -- strip 'wc3map://', leaving '/abs/...'
     if path:sub(1, 2) == '//' then path = path:sub(2) end
@@ -229,6 +232,58 @@ function M.debounce(ms, fn)
       vim.schedule(fn)
     end)
   end
+end
+
+--- Apply range edits `{{l, c, el, ec, text}, ...}` (0-based lines,
+--- UTF-16 columns, as the server sends them) to a lines array,
+--- descending. Returns the new lines (pure).
+function M.apply_range_edits(lines, edits)
+  local sorted = vim.deepcopy(edits)
+  table.sort(sorted, function(a, b)
+    if a[1] ~= b[1] then return a[1] > b[1] end
+    return a[2] > b[2]
+  end)
+  local out = vim.deepcopy(lines)
+  for _, e in ipairs(sorted) do
+    local sl, sc, el, ec, text = e[1], e[2], e[3], e[4], e[5]
+    if sl == el then
+      local line = out[sl + 1] or ''
+      local bs = vim.str_byteindex(line, 'utf-16', sc, false)
+      local be = vim.str_byteindex(line, 'utf-16', ec, false)
+      out[sl + 1] = line:sub(1, bs) .. text .. line:sub(be + 1)
+    else
+      local first = (out[sl + 1] or ''):sub(1, vim.str_byteindex(out[sl + 1] or '', 'utf-16', sc, false))
+      local last = (out[el + 1] or ''):sub(vim.str_byteindex(out[el + 1] or '', 'utf-16', ec, false) + 1)
+      local repl = vim.split(text, '\n', { plain = true })
+      repl[1] = first .. repl[1]
+      repl[#repl] = repl[#repl] .. last
+      local nl = {}
+      for i = 1, sl do nl[#nl + 1] = out[i] end
+      for _, l in ipairs(repl) do nl[#nl + 1] = l end
+      for i = el + 2, #out do nl[#nl + 1] = out[i] end
+      out = nl
+    end
+  end
+  return out
+end
+
+--- Apply range edits to a buffer's lines.
+function M.apply_edits_to_buffer(buf, edits)
+  if not edits or #edits == 0 then return end
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, M.apply_range_edits(lines, edits))
+end
+
+--- Apply range edits to a file on disk (no buffer). True, or nil+error.
+function M.apply_edits_to_file(path, edits)
+  if not edits or #edits == 0 then return true end
+  local text, err = M.read_file(path)
+  if not text then return nil, err end
+  local trailing = text:sub(-1) == '\n'
+  local lines = vim.split(text, '\n', { plain = true })
+  if trailing and lines[#lines] == '' then lines[#lines] = nil end
+  local new = M.apply_range_edits(lines, edits)
+  return M.write_file(path, table.concat(new, '\n') .. (trailing and '\n' or ''))
 end
 
 return M
