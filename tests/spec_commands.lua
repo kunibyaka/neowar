@@ -669,6 +669,50 @@ do
       ':Wc3ObjectBrowser jumps to the in-map object section')
     vim.cmd('bwipeout!')
   end
+
+  if has_game and w3u_bin then
+    local objbrowser = require('neowar.objbrowser')
+    local objproj_bni = objproj .. '/wc3.bni'
+    vim.cmd.edit(vim.fn.fnameescape(objproj_bni))
+    local answers = { 'h002', 'hfoo' }
+    local orig_input = vim.ui.input
+    vim.ui.input = function(opts, cb)
+      local v = table.remove(answers, 1)
+      cb(v or opts.default)
+    end
+    commands.object_new(objproj_bni)
+    vim.ui.input = orig_input
+    local created_buf = wait_until(function()
+      return vim.api.nvim_buf_get_name(0):find('war3map.w3u', 1, true) ~= nil
+        and vim.api.nvim_get_current_line() == '[h002]'
+    end, 30000)
+    check(created_buf, ':Wc3ObjectNew adds the object and opens it at its section')
+    vim.cmd('bwipeout!')
+
+    local dup_err = nil
+    objbrowser.create({ file = objproj .. '/root/war3map.w3u' }, 'h002', 'hfoo', objproj_bni,
+      function(_, err) dup_err = err end)
+    wait_until(function() return dup_err ~= nil end, 30000)
+    check(dup_err ~= nil and dup_err:find('already', 1, true) ~= nil,
+      ':Wc3ObjectNew refuses a duplicate rawcode')
+
+    local base_err = nil
+    objbrowser.create({ file = objproj .. '/root/war3map.w3u' }, 'h003', 'zzzz', objproj_bni,
+      function(_, err) base_err = err end)
+    wait_until(function() return base_err ~= nil end, 30000)
+    check(base_err ~= nil and base_err:find('not a known object', 1, true) ~= nil,
+      ':Wc3ObjectNew refuses an unknown base')
+
+    if has_map then
+      local created, cerr = nil, nil
+      objbrowser.create({ inner = cmd_dir .. '/maps/objmap.w3x/war3map.w3u' },
+        'h009', 'hfoo', objproj_bni,
+        function(entry, err) created, cerr = entry, err end)
+      local made = wait_until(function() return created ~= nil or cerr ~= nil end, 30000)
+      check(made and created ~= nil and created.code == 'h009',
+        ':Wc3ObjectNew adds an object inside a map (' .. tostring(cerr) .. ')')
+    end
+  end
 end
 
 -- ------------------------------------------------------------ :Wc3AiCondition

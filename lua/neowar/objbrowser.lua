@@ -60,6 +60,16 @@ local function to_text_sync(name, bytes)
   return args[2]
 end
 
+--- Convert text of `name` to bytes, or nil + error.
+local function to_bytes_sync(name, text)
+  local args = server.wait_for(function(cb)
+    server.objects(protocol.OBJECTS_OP.TO_BYTES, name, text, cb)
+  end, 60000)
+  if not args then return nil, 'the language server did not answer' end
+  if args[1] then return nil, args[1] end
+  return args[2]
+end
+
 local function as_string(v)
   return type(v) == 'string' and v ~= '' and v or nil
 end
@@ -123,42 +133,56 @@ local function add_from_text(entries, name, bytes, source)
   end
 end
 
+--- The object files under a folder root, sorted.
+local function folder_object_files(dir)
+  local files = {}
+  for _, file in ipairs(vim.fn.globpath(dir, '**/*.w3*', false, true)) do
+    if OBJECT_EXTS[util.ext_of(file)] then files[#files + 1] = file end
+  end
+  table.sort(files)
+  return files
+end
+
 --- Every object of every object file under a folder root.
 local function collect_from_folder(dir, entries)
-  local files = vim.fn.globpath(dir, '**/*.w3*', false, true)
-  table.sort(files)
-  for _, file in ipairs(files) do
-    if OBJECT_EXTS[util.ext_of(file)] then
-      local bytes = util.read_file(file)
-      if bytes then
-        local before = #entries
-        add_from_text(entries, file, bytes, util.basename(file))
-        for i = before + 1, #entries do entries[i].file = file end
-      end
+  for _, file in ipairs(folder_object_files(dir)) do
+    local bytes = util.read_file(file)
+    if bytes then
+      local before = #entries
+      add_from_text(entries, file, bytes, util.basename(file))
+      for i = before + 1, #entries do entries[i].file = file end
     end
   end
 end
 
---- Every object of every object file inside a map archive.
-local function collect_from_map(map_path, entries)
+--- The object files inside a map archive (inner paths), sorted.
+local function map_object_inners(map_path)
+  local out = {}
   local function walk(dir_path)
     local ans = fs_sync(protocol.FS_OP.READ_DIR, dir_path, '', 0, '')
     if not ans or ans.error then return end
     for _, e in ipairs(ans.entries or {}) do
       local full = dir_path .. '/' .. e.name
-      if e.kind == 2 then
-        walk(full)
-      elseif OBJECT_EXTS[util.ext_of(e.name)] then
-        local rd = fs_sync(protocol.FS_OP.READ, full, '', 0, '')
-        if rd and not rd.error and rd.data then
-          local before = #entries
-          add_from_text(entries, full, rd.data, util.basename(map_path) .. '/' .. e.name)
-          for i = before + 1, #entries do entries[i].inner = full end
-        end
-      end
+      if e.kind == 2 then walk(full)
+      elseif OBJECT_EXTS[util.ext_of(e.name)] then out[#out + 1] = full end
     end
   end
   walk(map_path)
+  table.sort(out)
+  return out
+end
+
+--- Every object of every object file inside a map archive.
+local function collect_from_map(map_path, entries)
+  for _, full in ipairs(map_object_inners(map_path)) do
+    local rd = fs_sync(protocol.FS_OP.READ, full, '', 0, '')
+    if rd and not rd.error and rd.data then
+      local before = #entries
+      local inner_name = full:sub(#map_path + 2)
+      add_from_text(entries, full, rd.data, util.basename(map_path) .. '/' .. inner_name)
+      for i = before + 1, #entries do entries[i].inner = full end
+    end
+  end
 end
 
 local function show(id, entries)
@@ -205,6 +229,21 @@ local function show(id, entries)
   end)
 end
 
+--- A project's `[map] root=`s as absolute paths (the template's
+--- `root` folder when none are named).
+local function manifest_roots(manifest_path)
+  local root_dir = util.dirname(manifest_path)
+  local roots = {}
+  for _, raw in ipairs(manifest.get(manifest_text(manifest_path), 'map', 'root')) do
+    local v = manifest.unvalue(raw)
+    if v ~= '' then
+      roots[#roots + 1] = (v:sub(1, 1) == '/' or v:match('^%a:')) and v or util.join(root_dir, v)
+    end
+  end
+  if #roots == 0 then roots = { util.join(root_dir, 'root') } end
+  return roots
+end
+
 --- `:Wc3ObjectBrowser [project-or-map]`: pick an object, open its file.
 function M.open(arg)
   if not ensure_server() then return end
@@ -217,15 +256,7 @@ function M.open(arg)
   end
   project.pick_manifest(arg, 'Objects of which project?', function(manifest_path)
     if not manifest_path then return end
-    local root_dir = util.dirname(manifest_path)
-    local roots = {}
-    for _, raw in ipairs(manifest.get(manifest_text(manifest_path), 'map', 'root')) do
-      local v = manifest.unvalue(raw)
-      if v ~= '' then
-        roots[#roots + 1] = (v:sub(1, 1) == '/' or v:match('^%a:')) and v or util.join(root_dir, v)
-      end
-    end
-    if #roots == 0 then roots = { util.join(root_dir, 'root') } end
+    local roots = manifest_roots(manifest_path)
     local entries = {}
     for _, p in ipairs(roots) do
       local st = vim.uv.fs_stat(p)
@@ -276,6 +307,159 @@ function M.info(rawcodes)
       end
     end
     util.float(lines, { title = 'WC3: Object', enter = true })
+  end)
+end
+
+--- Add a custom object `[code]` with `_parent=base` to an object
+--- file (target `{file=path}` on disk or `{inner=map/inner}` in a
+--- map; a missing file starts as an empty one of its kind). The base
+--- must resolve (a known object); the rawcode must be new to the
+--- file. `cb(entry|nil, error|nil)`; entry has the section's line.
+function M.create(target, code, base, resolve_id, cb)
+  local function trim(s) return (tostring(s or ''):gsub('^%s+', ''):gsub('%s+$', '')) end
+  code, base = trim(code), trim(base)
+  if #code ~= 4 then
+    return cb(nil, ('%s is not a rawcode (4 characters)'):format(code))
+  end
+  if base == '' then return cb(nil, 'no base object named') end
+  if not ensure_server() then return cb(nil, 'cannot start wc3 server') end
+  local name = target.inner or target.file
+  M.resolve(resolve_id, { base }, function(resolved)
+    if not resolved[base] then
+      return cb(nil, ('%s is not a known object to base on'):format(base))
+    end
+    local text = nil
+    if target.inner then
+      local rd = fs_sync(protocol.FS_OP.READ, target.inner, '', 0, '')
+      if rd and not rd.error and rd.data then
+        text = to_text_sync(name, rd.data)
+        if not text then return cb(nil, 'cannot read ' .. util.basename(name)) end
+      elseif rd and rd.error == 1 then
+        text = '' -- not in the map yet: a new file
+      else
+        return cb(nil, 'cannot read ' .. util.basename(name))
+      end
+    else
+      local bytes = util.read_file(target.file)
+      if bytes then
+        text = to_text_sync(name, bytes)
+        if not text then return cb(nil, 'cannot read ' .. util.basename(name)) end
+      else
+        text = '' -- a new file
+      end
+    end
+    for _, e in ipairs(parse_objects(text, '')) do
+      if e.code == code then
+        return cb(nil, code .. ' is already in ' .. util.basename(name))
+      end
+    end
+    local section = '[' .. code .. ']\n_parent=' .. base .. '\n'
+    local new_text
+    if text == '' then
+      new_text = '[' .. util.ext_of(name) .. ']\nversion=2\n\n' .. section
+    else
+      local t = text
+      if t:sub(-1) ~= '\n' then t = t .. '\n' end
+      new_text = t .. '\n' .. section
+    end
+    local out, cerr = to_bytes_sync(name, new_text)
+    if not out then return cb(nil, cerr) end
+    if target.inner then
+      local flags = protocol.FS_FLAG.CREATE + protocol.FS_FLAG.OVERWRITE
+      local ans = fs_sync(protocol.FS_OP.WRITE, target.inner, '', flags, out)
+      if not ans or ans.error then return cb(nil, 'cannot write ' .. util.basename(name)) end
+    else
+      local ok, werr = util.write_file(target.file, out)
+      if not ok then return cb(nil, werr) end
+    end
+    local line = nil
+    for _, e in ipairs(parse_objects(new_text, '')) do
+      if e.code == code then line = e.line end
+    end
+    cb({ code = code, parent = base, line = line, file = target.file, inner = target.inner })
+  end)
+end
+
+local function open_entry_at(entry)
+  if entry.inner then
+    vim.cmd.edit('wc3map://' .. entry.inner)
+  else
+    vim.cmd.edit('wc3obj://' .. entry.file)
+  end
+  if entry.line then
+    pcall(vim.api.nvim_win_set_cursor, 0, { entry.line, 0 })
+  end
+end
+
+--- `:Wc3ObjectNew [project-or-map]`: add a custom object (rawcode +
+--- base asked) to an object file of the project/map -- the current
+--- buffer's own file when it is one -- and open it there.
+function M.new(arg)
+  if not ensure_server() then return end
+  local function ask_code_base(target, resolve_id)
+    vim.ui.input({ prompt = 'New object rawcode (4 characters): ' }, function(code)
+      if not code or code == '' then return end
+      vim.ui.input({ prompt = 'Base object (e.g. hfoo): ' }, function(base)
+        if not base or base == '' then return end
+        M.create(target, code, base, resolve_id, function(entry, err)
+          if err then return util.error('WC3: ' .. err) end
+          open_entry_at(entry)
+          util.info(('WC3: object %s added (from %s)'):format(entry.code, entry.parent))
+        end)
+      end)
+    end)
+  end
+  local function pick_target(targets, resolve_id)
+    if #targets == 0 then
+      return util.notify('WC3: no object file to add to (no .w3u/.w3a/... in this map).',
+        vim.log.levels.WARN)
+    end
+    if #targets == 1 then return ask_code_base(targets[1], resolve_id) end
+    local items, by_label = {}, {}
+    for _, t in ipairs(targets) do
+      local label = t.inner or t.file
+      items[#items + 1] = label
+      by_label[label] = t
+    end
+    vim.ui.select(items, { prompt = 'Add the object to:' }, function(picked)
+      if picked and by_label[picked] then ask_code_base(by_label[picked], resolve_id) end
+    end)
+  end
+  -- The current buffer's own object file, when open as one.
+  local buf = vim.api.nvim_get_current_buf()
+  local bname = vim.api.nvim_buf_get_name(buf)
+  local _, bpath = util.id_and_path(bname)
+  if bpath ~= '' and OBJECT_EXTS[util.ext_of(bpath)] then
+    local target = bname:sub(1, 9) == 'wc3map://' and { inner = bpath } or { file = bpath }
+    return ask_code_base(target, util.manifest_of(bpath) or bpath)
+  end
+  if arg and arg ~= '' and (util.has_ext(arg, 'w3x') or util.has_ext(arg, 'w3m')) then
+    local targets = {}
+    for _, inner in ipairs(map_object_inners(arg)) do
+      targets[#targets + 1] = { inner = inner }
+    end
+    if #targets == 0 then targets = { { inner = arg .. '/war3map.w3u' } } end
+    return pick_target(targets, util.manifest_of(arg) or arg)
+  end
+  project.pick_manifest(arg, 'Add an object to which project?', function(manifest_path)
+    if not manifest_path then return end
+    local targets = {}
+    for _, p in ipairs(manifest_roots(manifest_path)) do
+      local st = vim.uv.fs_stat(p)
+      if st and st.type == 'directory' then
+        for _, f in ipairs(folder_object_files(p)) do
+          targets[#targets + 1] = { file = f }
+        end
+        if #targets == 0 then
+          targets[#targets + 1] = { file = util.join(p, 'war3map.w3u') }
+        end
+      elseif st and st.type == 'file' then
+        for _, inner in ipairs(map_object_inners(p)) do
+          targets[#targets + 1] = { inner = inner }
+        end
+      end
+    end
+    pick_target(targets, manifest_path)
   end)
 end
 

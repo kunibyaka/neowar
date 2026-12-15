@@ -17,7 +17,8 @@
   written (debounced; writes during a running build are skipped).
 - `:Wc3ObjectBrowser` lists a project/map's objects by rawcode, name
   and kind and opens the picked one at its section; `:Wc3ObjectInfo`
-  resolves rawcodes to names/kinds in a float.
+  resolves rawcodes to names/kinds in a float; `:Wc3ObjectNew` adds a
+  custom object (rawcode + base) to an object file.
 - `:Wc3AiCondition` shows an AI condition's parsed phrase and
   validation errors for the `[condition]` at the cursor in a `.wai`.
 - `:Wc3SaveAs` copies the current file (inside a map too) elsewhere.
