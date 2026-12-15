@@ -68,14 +68,17 @@ check(st ~= nil and st.result ~= nil and #((st.result or {}).data or {}) >= 5
   and #((st.result or {}).data or {}) % 5 == 0,
   'semanticTokens/full returns token data')
 
--- Hover on onInit (demo.j line 5, 1-based; 0-based line 4). Retry:
--- the first hover can race the project's load.
+-- Hover on onInit (demo.j line 5, 1-based; 0-based line 4). Retry
+-- until a deadline: the first hover can race the project's load.
+-- (A fixed retry count with 10s requests could outlast run.sh's
+-- per-spec timeout when the server is slow to answer without a game.)
 local hover_text = ''
-for _ = 1, 20 do
+local hover_deadline = vim.uv.now() + 60000
+while vim.uv.now() < hover_deadline do
   local hov = request('textDocument/hover', {
     textDocument = { uri = demo_uri },
     position = { line = 4, character = 14 },
-  })
+  }, 5000)
   local contents = nil
   if hov and type(hov.result) == 'table' and type(hov.result.contents) == 'table' then
     contents = hov.result.contents
@@ -150,7 +153,7 @@ local ok_health = pcall(require('neowar.health').check)
 check(ok_health, ':checkhealth neowar runs')
 
 -- Optional: a real build of the fixture (root/ must hold a map's files;
--- run.sh prepares it only when NEOWAR_TEST_BUILD=1).
+-- run.sh prepares it only when NEOWAR_TEST_BUILD=1 with a game folder).
 if os.getenv('NEOWAR_TEST_BUILD') == '1' then
   vim.cmd.edit(vim.fn.fnameescape(main))
   vim.cmd('Wc3Build')

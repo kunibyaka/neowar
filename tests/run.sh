@@ -6,9 +6,14 @@
 # Defaults: <plugin>/bin/wc3 if present, else `wc3` on PATH; game
 # folder from $NEOWAR_TEST_GAME (checks that need common.j /
 # TriggerData.txt are skipped without one). Set NEOWAR_TEST_BUILD=1 to
-# also build the fixture project (its root/ gets a real map's files
-# extracted by the fixture step below, needs a game map to extract
-# from: pass the game folder, which has Maps/Melee/).
+# also build the fixture project: its root/ gets a new map's files from
+# the wc3 mcp tool map_new (fixture step below; needs the full wc3 CLI,
+# not a lone wc3-server), and :Wc3Build must produce build/map.w3x. A
+# game folder is required too: without one the fixture's trig.trg has
+# no UI\TriggerData.txt to check against and the build writes no map.
+# The fixture step also builds $NEOWAR_FIXTURE/sample.w3x when it can
+# (wc3 mcp + wc3 build), which the commands spec's map checks use;
+# without it those checks skip.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,6 +34,11 @@ FIX="$(mktemp -d)"
 export NEOWAR_FIXTURE="$FIX"
 trap 'rm -rf "$FIX"' EXIT
 mkdir -p "$FIX/src" "$FIX/root"
+
+# Isolate the specs from the user's own state (remembered games,
+# declarations cache): stdpath('state') hangs off XDG_STATE_HOME.
+export XDG_STATE_HOME="$FIX/state"
+mkdir -p "$XDG_STATE_HOME"
 
 {
   echo '// fixture project for neowar tests'
@@ -99,7 +109,7 @@ run_spec() {
   local spec="$1"
   echo "== $spec"
   local out code
-  out="$(timeout 120 nvim --headless -u "$ROOT/tests/minimal_init.lua" -i NONE \
+  out="$(timeout 240 nvim --headless -u "$ROOT/tests/minimal_init.lua" -i NONE \
     -c "luafile $ROOT/tests/$spec" 2>&1)"
   code=$?
   printf '%s\n' "$out"
@@ -109,7 +119,57 @@ run_spec() {
   fi
 }
 
+# Make a new map's files in a project's map root (wc3 mcp map_new);
+# $1 = project folder. Fails with a lone wc3-server binary.
+make_map() {
+  NEOWAR_MAP_PROJECT="$1" timeout 90 nvim --headless -u NONE -i NONE \
+    -c "luafile $ROOT/tests/build_fixture_map.lua"
+}
+
+# The sample map for the commands spec's map checks: a tiny project
+# built by the CLI. Best-effort: if the file does not land (e.g. a
+# lone wc3-server binary), the map checks skip.
+mkdir -p "$FIX/mapbuild/src" "$FIX/mapbuild/root"
+{
+  if [ -n "$GAME" ]; then
+    echo '[project]'
+    echo "game=$GAME"
+    echo
+  fi
+  cat <<'BNI'
+[code]
+sources=src
+
+[map]
+root=root
+BNI
+} > "$FIX/mapbuild/wc3.bni"
+printf 'function main takes nothing returns nothing\nendfunction\n' \
+  > "$FIX/mapbuild/src/main.j"
+if make_map "$FIX/mapbuild" >/dev/null 2>&1 \
+  && { "$BIN" build --project "$FIX/mapbuild" >/dev/null 2>&1 || true; } \
+  && [ -f "$FIX/mapbuild/build/map.w3x" ]; then
+  cp "$FIX/mapbuild/build/map.w3x" "$FIX/sample.w3x"
+  export NEOWAR_TEST_MAP="$FIX/sample.w3x"
+else
+  echo "note: no sample map fixture (commands spec map checks will skip)"
+fi
+
+if [ "${NEOWAR_TEST_BUILD:-}" = "1" ]; then
+  if [ -z "$GAME" ]; then
+    echo "note: NEOWAR_TEST_BUILD=1 needs a game folder (fixture trig.trg has no TriggerData.txt without one); build spec skipped"
+    unset NEOWAR_TEST_BUILD
+  else
+    export NEOWAR_TEST_BUILD
+    if ! make_map "$FIX"; then
+      echo "NEOWAR_TEST_BUILD=1 but the build fixture's map could not be made (needs the full wc3 CLI)" >&2
+      exit 2
+    fi
+  fi
+fi
+
 run_spec spec_protocol.lua
 run_spec spec_integration.lua
 run_spec spec_phase2.lua
+run_spec spec_commands.lua
 echo "all specs passed"
