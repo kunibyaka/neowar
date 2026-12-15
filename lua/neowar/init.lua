@@ -129,6 +129,9 @@ function M.setup(user)
   require('neowar.lsp').wire()
   require('neowar.objects').register()
   require('neowar.commands').register_hex_autocmd()
+  if config.get().build_on_save then
+    require('neowar.commands').register_build_on_save()
+  end
   register_commands()
 
   local group = vim.api.nvim_create_augroup('neowar', { clear = true })

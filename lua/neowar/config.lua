@@ -49,6 +49,9 @@ M.defaults = {
   --- and builds there. Nil: `<plugin>/build-src` sibling `wc3-build-src`
   --- next to the plugin (`../wc3-build-src`).
   build_dir = nil,
+  --- Rebuild the map (debounced) after a project file is written.
+  --- Writes during a running build are skipped, not queued.
+  build_on_save = false,
   --- Log level for `vim.notify` diagnostics of the plugin itself.
   log_level = vim.log.levels.WARN,
 }

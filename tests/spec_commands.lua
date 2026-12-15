@@ -460,6 +460,31 @@ else
   io.write('skip: no sample map fixture (run.sh builds one when it can)\n')
 end
 
+-- ------------------------------------------------------------ build_on_save
+check(require('neowar.config').defaults.build_on_save == false,
+  'build_on_save defaults off')
+if has_cli and has_map then
+  local mb = fixture .. '/mapbuild'
+  local mb_stat = assert(vim.uv.fs_stat(mb .. '/build/map.w3x'), 'mapbuild map missing')
+  local before = mb_stat.mtime
+  -- As setup() registers it when the option is on; the default-off
+  -- wiring is the three lines in init.lua's setup().
+  commands.register_build_on_save()
+  vim.cmd.edit(vim.fn.fnameescape(mb .. '/src/main.j'))
+  local mb_lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+  mb_lines[#mb_lines + 1] = '// build_on_save probe'
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, mb_lines)
+  vim.cmd.write()
+  check(wait_until(function()
+    local st = vim.uv.fs_stat(mb .. '/build/map.w3x')
+    return st ~= nil and (st.mtime.sec ~= before.sec or st.mtime.nsec ~= before.nsec)
+  end, 30000), 'build_on_save rebuilds the map after a write')
+  pcall(vim.api.nvim_del_augroup_by_name, 'neowar-build-on-save')
+  vim.cmd('bwipeout!')
+else
+  io.write('skip: CLI/sample-map-dependent build_on_save checks\n')
+end
+
 -- ------------------------------------------------------------ server floats + roots
 close_floats()
 commands.server_status()
@@ -492,6 +517,11 @@ local function count_notified(pat)
     if m.msg:find(pat, 1, true) then n = n + 1 end
   end
   return n
+end
+if has_cli and has_map then
+  -- The build_on_save build's map lands before its exit callback
+  -- clears the running state; wait for its completion notice.
+  wait_until(function() return notified('WC3: built') end, 30000)
 end
 commands.stop_build()
 check(notified('no build is running'), ':Wc3StopBuild says when nothing is running')

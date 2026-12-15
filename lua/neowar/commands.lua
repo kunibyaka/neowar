@@ -181,6 +181,31 @@ function M.build(arg, name)
   end)
 end
 
+--- Build after a project file is written (setup option
+--- `build_on_save`): debounced, and silent while a build runs.
+function M.register_build_on_save()
+  local group = vim.api.nvim_create_augroup('neowar-build-on-save', { clear = true })
+  local pending_root = nil
+  local run = util.debounce(400, function()
+    local root = pending_root
+    pending_root = nil
+    if root and not building then M.build(root .. '/wc3.bni') end
+  end)
+  vim.api.nvim_create_autocmd('BufWritePost', {
+    group = group,
+    callback = function(ev)
+      local _, path = util.id_and_path(vim.api.nvim_buf_get_name(ev.buf))
+      if path == '' then return end
+      if not (require('neowar.lang').supported(vim.bo[ev.buf].filetype)
+        or util.ext_of(path) == 'bni') then return end
+      local manifest_path = util.manifest_of(path)
+      if not manifest_path then return end
+      pending_root = util.dirname(manifest_path)
+      run()
+    end,
+  })
+end
+
 --- Stop the running build (or Test Map preparation).
 function M.stop_build()
   if not running_job then

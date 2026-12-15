@@ -13,6 +13,8 @@
   console / Edit-UI webviews, DAP debugger, RMBG, model previews,
   WarRaft publish.
 - `:Wc3StopBuild` stops a running build (or Test Map preparation).
+- Optional `build_on_save`: rebuild the map after a project file is
+  written (debounced; writes during a running build are skipped).
 - Tests: `spec_commands.lua` for the one-shot `:Wc3*` commands, and a
   working `NEOWAR_TEST_BUILD=1` fixture (`wc3 mcp map_new` makes the
   fixture's map files; a game folder is required).
