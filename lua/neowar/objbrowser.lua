@@ -185,6 +185,16 @@ local function collect_from_map(map_path, entries)
   end
 end
 
+--- Open an entry's file at its section line.
+local function open_entry(e)
+  if e.inner then
+    vim.cmd.edit('wc3map://' .. e.inner)
+  else
+    vim.cmd.edit('wc3obj://' .. e.file)
+  end
+  pcall(vim.api.nvim_win_set_cursor, 0, { e.line, 0 })
+end
+
 local function show(id, entries)
   if #entries == 0 then
     return util.notify("WC3: no objects in this project's map files.")
@@ -218,13 +228,7 @@ local function show(id, entries)
       for i, item in ipairs(items) do
         if item == picked then target = targets[i] break end
       end
-      if not target then return end
-      if target.inner then
-        vim.cmd.edit('wc3map://' .. target.inner)
-      else
-        vim.cmd.edit('wc3obj://' .. target.file)
-      end
-      pcall(vim.api.nvim_win_set_cursor, 0, { target.line, 0 })
+      if target then open_entry(target) end
     end)
   end)
 end
@@ -244,9 +248,39 @@ local function manifest_roots(manifest_path)
   return roots
 end
 
---- `:Wc3ObjectBrowser [project-or-map]`: pick an object, open its file.
+--- Every object entry of a project's map roots, in root order.
+local function entries_for_project(manifest_path)
+  local entries = {}
+  for _, p in ipairs(manifest_roots(manifest_path)) do
+    local st = vim.uv.fs_stat(p)
+    if st and st.type == 'directory' then
+      collect_from_folder(p, entries)
+    elseif st and st.type == 'file' then
+      collect_from_map(p, entries)
+    end
+  end
+  return entries
+end
+
+--- `:Wc3ObjectBrowser [project-or-map|rawcode]`: pick an object and
+--- open its file -- or jump straight to a named rawcode of the
+--- current buffer's project.
 function M.open(arg)
   if not ensure_server() then return end
+  if arg and arg:match('^%w%w%w%w$') and not vim.uv.fs_stat(arg) then
+    return project.pick_manifest(nil, 'Objects of which project?', function(manifest_path)
+      if not manifest_path then return end
+      local found = nil
+      for _, e in ipairs(entries_for_project(manifest_path)) do
+        if e.code == arg then found = e end -- last root wins, as layers do
+      end
+      if not found then
+        return util.notify('WC3: no object ' .. arg
+          .. " in this project (standards: :Wc3ObjectStandards)", vim.log.levels.WARN)
+      end
+      open_entry(found)
+    end)
+  end
   if arg and arg ~= '' and (util.has_ext(arg, 'w3x') or util.has_ext(arg, 'w3m')) then
     local entries = {}
     collect_from_map(arg, entries)
@@ -256,17 +290,7 @@ function M.open(arg)
   end
   project.pick_manifest(arg, 'Objects of which project?', function(manifest_path)
     if not manifest_path then return end
-    local roots = manifest_roots(manifest_path)
-    local entries = {}
-    for _, p in ipairs(roots) do
-      local st = vim.uv.fs_stat(p)
-      if st and st.type == 'directory' then
-        collect_from_folder(p, entries)
-      elseif st and st.type == 'file' then
-        collect_from_map(p, entries)
-      end
-    end
-    show(manifest_path, entries)
+    show(manifest_path, entries_for_project(manifest_path))
   end)
 end
 
@@ -380,17 +404,6 @@ function M.create(target, code, base, resolve_id, cb)
   end)
 end
 
-local function open_entry_at(entry)
-  if entry.inner then
-    vim.cmd.edit('wc3map://' .. entry.inner)
-  else
-    vim.cmd.edit('wc3obj://' .. entry.file)
-  end
-  if entry.line then
-    pcall(vim.api.nvim_win_set_cursor, 0, { entry.line, 0 })
-  end
-end
-
 --- `:Wc3ObjectNew [project-or-map]`: add a custom object (rawcode +
 --- base asked) to an object file of the project/map -- the current
 --- buffer's own file when it is one -- and open it there.
@@ -403,7 +416,7 @@ function M.new(arg)
         if not base or base == '' then return end
         M.create(target, code, base, resolve_id, function(entry, err)
           if err then return util.error('WC3: ' .. err) end
-          open_entry_at(entry)
+          open_entry(entry)
           util.info(('WC3: object %s added (from %s)'):format(entry.code, entry.parent))
         end)
       end)

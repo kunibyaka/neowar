@@ -685,6 +685,22 @@ do
     vim.cmd('bwipeout!')
   end
 
+  -- Direct jump by rawcode (no picker).
+  do
+    vim.cmd.edit(vim.fn.fnameescape(objproj .. '/wc3.bni'))
+    commands.object_browser('h001')
+    local jumped = wait_until(function()
+      return vim.api.nvim_buf_get_name(0):find('war3map.w3u', 1, true) ~= nil
+        and vim.api.nvim_get_current_line() == '[h001]'
+    end, 30000)
+    check(jumped, ':Wc3ObjectBrowser <rawcode> jumps straight to the object')
+    vim.cmd('bwipeout!')
+    vim.cmd.edit(vim.fn.fnameescape(objproj .. '/wc3.bni'))
+    commands.object_browser('zzzz')
+    check(notified('no object zzzz'),
+      ':Wc3ObjectBrowser <rawcode> says when the rawcode is not in the project')
+  end
+
   if has_game and w3u_bin then
     local objbrowser = require('neowar.objbrowser')
     local objproj_bni = objproj .. '/wc3.bni'
