@@ -35,6 +35,8 @@
   manager.
 - Optional `build_on_external_change`: rebuild the map when a project
   file changes on disk outside Neovim.
+- Command-line completion: standard kinds for `:Wc3ObjectStandards`,
+  project rawcodes for `:Wc3ObjectBrowser`/`:Wc3ObjectInfo`.
 - Tests: `spec_commands.lua` for the one-shot `:Wc3*` commands, and a
   working `NEOWAR_TEST_BUILD=1` fixture (`wc3 mcp map_new` makes the
   fixture's map files; a game folder is required).
