@@ -13,6 +13,10 @@ from <https://github.com/WarRaft/wc3-rs>. No other runtime deps.
 | `lua/neowar/lsp.lua` | In-process LSP shim (`vim.lsp.start({cmd=fn})`): translates LSP ↔ Queries/`File` pushes |
 | `lua/neowar/objects.lua` | Binary-as-text buffers (`wc3obj://`, `wc3map://`, map page) via `BufReadCmd`/`BufWriteCmd` |
 | `lua/neowar/commands.lua` | All `:Wc3*` commands |
+| `lua/neowar/triggers.lua` | Trigger editor buffers (view/tree/ops/dialogs) + custom-script pieces |
+| `lua/neowar/slk.lua` | SLK table grid buffer |
+| `lua/neowar/storage.lua`, `modelbackend.lua` | Game-files picker over `wc3 model` LIST/READ |
+| `lua/neowar/extract.lua` | Extract Triggers (plan, query, write, trash) |
 | `lua/neowar/project.lua`, `manifest.lua` | `wc3.bni` finding/editing (port of `manifest-edit.js`), CLI runner, game choosing |
 | `lua/neowar/declarations.lua` | warraft.org declaration fetch/cache (port of `declarations.js`) |
 | `lua/neowar/lang.lua` | Filetypes ↔ server language ids, BNI-name detection, supported set |
@@ -52,6 +56,16 @@ from <https://github.com/WarRaft/wc3-rs>. No other runtime deps.
 - **LuaJIT has no `string.pack`** — LE integers are packed by hand in
   `protocol.lua`. Bare keywords (`local`, `end`) are invalid as table
   keys; quote them.
+- **Lua patterns have no alternation** (`|` is literal, no `(?:...)`,
+  no `\\d`/`\\s`): JS regex ports must be hand-scanned (see
+  `manifest.unvalue`, `triggers.script_parts`). JSON `null` decodes to
+  `vim.NIL` (truthy userdata) — normalize before indexing
+  (`triggers.refresh`, variable `initial`).
+- **Trigger op lines are 1-based** slice lines; a `.wtg`'s edit/choice
+  query text is prefixed `<picked>\n<arg>`, a `.trg`'s is bare.
+  `result.wct` edits are in *text-form* coordinates: apply them to the
+  loaded text buffer (hidden via `bufadd`+`bufload` if needed), never
+  to the binary file on disk.
 
 ## Commands
 
@@ -75,9 +89,10 @@ repos — that's what `scripts/build-server.sh` automates (needs
   `protocol.lua`, CLI runs in `project.run_wc3`, floats in `util`).
 - New `:Wc3*` surface belongs in `commands.lua` + registration in
   `init.lua` + a line in `README.md`/`doc/neowar.txt`.
-- Phase-2 stubs (`trigger_view`, `slk_table`, `storage`,
-  `world_editor`, `model_viewer`, `publish*`) should stay stubs until
-  their buffer-UI pass; don't half-build webview ports.
+- Only TUI-feasible forms belong here. Deliberately excluded (no
+  terminal form, removed from plans): World Editor / model viewer /
+  console / Edit-UI / FDF layout webviews, DAP debugging, RMBG,
+  model-preview rendering, WarRaft publish. Don't add stubs for them.
 - Commit subjects: `feat:`, `fix:`, `docs:`, `test:` prefixes.
 
 ## Known upstream quirks (not neowar bugs)

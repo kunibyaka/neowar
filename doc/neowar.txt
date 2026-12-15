@@ -59,6 +59,12 @@ COMMANDS					*neowar-commands*
 :Wc3AssetPlan [file]		What publishing an asset would upload
 :Wc3Txt2Preview		Render a .txt2 to HTML in the browser
 :Wc3DeclarationsCheck		Check warraft.org declarations now
+:Wc3TriggerView [file]		The trigger editor (buffer UI; .wtg tree)
+:Wc3SlkTable [file]		The SLK table grid (buffer UI)
+:Wc3Storage			Browse the game's files (open/copy)
+:Wc3ExtractTriggers [wtg]	Take a map's triggers out into .trg/.j files
+:Wc3CustomPiece [name]		A trigger's custom-script piece buffer
+:Wc3ConvertCustomText		Convert the trigger to custom text
 :Wc3ServerLog			Server stderr + busy steps
 :Wc3ServerStatus		Server binary and busy steps
 :Wc3RestartServer		Restart wc3 server (+ LSP client)
@@ -66,9 +72,9 @@ COMMANDS					*neowar-commands*
 :Wc3BuildServer [dir]		Build wc3 from source into bin/
 :Wc3McpConfig			Print an .mcp.json snippet for `wc3 mcp`
 
-Phase-2 stubs (say so when run): :Wc3TriggerView, :Wc3SlkTable,
-:Wc3Storage, :Wc3WorldEditor, :Wc3ModelViewer, :Wc3Publish,
-:Wc3PublishAsset. Edit the text forms meanwhile.
+Not in neowar (no TUI form): the World Editor / model viewer /
+console / UI-editor webviews, the DAP debugger, background removal,
+and Publish to WarRaft. Their files edit as text forms.
 
 ==============================================================================
 EDITING					*neowar-editing*

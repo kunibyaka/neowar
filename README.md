@@ -59,18 +59,24 @@ Classic (1.26a) game folder:
   `:Wc3ServerLog`, `:Wc3ServerStatus`, `:Wc3RestartServer`,
   `:Wc3RootsChanged`, `:Wc3Txt2Preview`, `:Wc3McpConfig`, and
   `:Wc3BuildServer` (below).
+- **Buffer editors (phase 2)**: the trigger editor as buffers
+  (`:Wc3TriggerView` — tree + trigger view over `TRIGGER_VIEW/EDIT/
+  CHOICES/CATALOG`, toggle/move/copy/paste/new/params/variables/
+  convert-to-custom-text, custom-script pieces as `wc3code:` buffers),
+  the SLK table grid (`:Wc3SlkTable`, cell edits written to the text),
+  the game-files storage picker (`:Wc3Storage`, over the `wc3 model`
+  backend; models open as MDL, binary forms converted, copy into the
+  project), and Extract Triggers (`:Wc3ExtractTriggers`).
 - **warraft.org declarations**: hover descriptions for the game's
   natives fetched and cached (`stdpath('state')/neowar/declarations.json`,
   shared with `wc3 mcp`), version-checked hourly.
 
-Not in v1 (phase 2, commands exist as stubs saying so): the visual
-trigger editor as a buffer UI, the SLK grid, the game-files storage
-explorer, and the WebGL panels (World Editor, model viewer, in-game
-UI editor, units console) — those are VS Code webviews in upstream
-and have no terminal form; the text forms above cover their files.
-Publish-to-WarRaft (browser OAuth + secret store upstream) and the
-DAP debugger are likewise deferred; `:Wc3AssetPlan` shows what
-publishing would upload.
+Deliberately not in neowar (no TUI form; removed from the plans):
+the WebGL panels (World Editor, model viewer, in-game UI editor,
+units console, FDF layout view), the DAP debugger, background-removal
+networks, model-preview rendering, and Publish to WarRaft (browser
+OAuth + secret store upstream; `:Wc3AssetPlan` shows what publishing
+would upload). Their files edit as text forms above.
 
 ## Requirements
 
@@ -135,6 +141,7 @@ Quick start:
 
 ```
 Neovim buffers ──filetypes──► objects.lua (BufRead/WriteCmd)
+      │  :Wc3TriggerView/SlkTable/Storage ──► triggers.lua/slk.lua/storage.lua (+ wc3 model backend)
       │                                │  Objects/Fs requests
       ▼                                ▼
 vim.lsp client ──LSP──► lsp.lua (in-process shim, utf-16)
