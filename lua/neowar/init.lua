@@ -109,13 +109,16 @@ local function register_commands()
     { nargs = '?', complete = 'dir', desc = 'neowar: build wc3 from source (aarch64)' })
   cmd('Wc3McpConfig', function() commands.mcp_config() end, { desc = 'neowar: .mcp.json for `wc3 mcp`' })
   cmd('Wc3ObjectBrowser', function(a) commands.object_browser(first_arg(a)) end,
-    { nargs = '?', desc = "neowar: objects of the project/map (open one)" })
+    { nargs = '?', desc = "neowar: objects of the project/map (open one)",
+      complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })
   cmd('Wc3ObjectInfo', function(a) commands.object_info(a.fargs) end,
-    { nargs = '*', desc = 'neowar: rawcodes resolved to names/kinds' })
+    { nargs = '*', desc = 'neowar: rawcodes resolved to names/kinds',
+      complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })
   cmd('Wc3ObjectNew', function(a) commands.object_new(first_arg(a)) end,
     { nargs = '?', desc = 'neowar: add a custom object (rawcode + base)' })
   cmd('Wc3ObjectStandards', function(a) commands.object_standards(first_arg(a)) end,
-    { nargs = '?', desc = "neowar: the game's standard objects (info / changed copy)" })
+    { nargs = '?', desc = "neowar: the game's standard objects (info / changed copy)",
+      complete = function(a) return require('neowar.objbrowser').complete_kind(a) end })
   cmd('Wc3AiCondition', function(a) commands.ai_condition(a.args ~= '' and a.args or nil) end,
     { nargs = '*', desc = "neowar: an AI condition parsed (name/phrase/errors)" })
   cmd('Wc3MergeMade', function(a) commands.merge_made(first_arg(a)) end,

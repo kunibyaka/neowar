@@ -645,10 +645,46 @@ function M.standards(kind_arg)
     return util.notify('WC3: unknown kind ' .. kind
       .. ' (unit, ability, item, upgrade, doodad, destructable)', vim.log.levels.WARN)
   end
-  vim.ui.select({ 'unit', 'ability', 'item', 'upgrade', 'doodad', 'destructable' },
+  vim.ui.select(STANDARD_ORDER,
     { prompt = 'Standard objects of which kind:' }, function(picked)
       if picked then with_kind(picked) end
     end)
+end
+
+--- `:Wc3ObjectStandards` kind completion.
+function M.complete_kind(arglead)
+  arglead = arglead or ''
+  local out = {}
+  for _, k in ipairs(STANDARD_ORDER) do
+    if k:sub(1, #arglead) == arglead then out[#out + 1] = k end
+  end
+  return out
+end
+
+--- Rawcode completion for `:Wc3ObjectBrowser`/`:Wc3ObjectInfo`: the
+--- current project's object rawcodes (re-enumerated per completion;
+--- conversions are fast). A path-like arglead completes files.
+function M.complete_rawcode(arglead)
+  arglead = arglead or ''
+  if arglead:find('/') or arglead:find('\\') then
+    return vim.fn.getcompletion(arglead, 'file')
+  end
+  local _, path = util.id_and_path(vim.api.nvim_buf_get_name(0))
+  local manifest_path = path ~= '' and util.manifest_of(path) or nil
+  if not manifest_path then return {} end
+  if not server.is_running() then
+    local ok = server.ensure()
+    if not ok then return {} end
+  end
+  local out, seen = {}, {}
+  for _, e in ipairs(entries_for_project(manifest_path)) do
+    if e.code:sub(1, #arglead) == arglead and not seen[e.code] then
+      seen[e.code] = true
+      out[#out + 1] = e.code
+    end
+  end
+  table.sort(out)
+  return out
 end
 
 return M

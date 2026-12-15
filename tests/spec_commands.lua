@@ -823,6 +823,17 @@ do
     else
       io.write('skip: CLI-dependent SLK coverage checks\n')
     end
+
+    -- Command-line completion: kinds and project rawcodes.
+    vim.cmd.edit(vim.fn.fnameescape(objproj_bni))
+    local kind_hits = objbrowser.complete_kind('u')
+    check(vim.tbl_contains(kind_hits, 'unit') and vim.tbl_contains(kind_hits, 'upgrade'),
+      'kind completion offers matching kinds')
+    check(#objbrowser.complete_kind('zzz') == 0, 'kind completion filters by prefix')
+    local raw_hits = objbrowser.complete_rawcode('h00')
+    check(vim.tbl_contains(raw_hits, 'h000') and vim.tbl_contains(raw_hits, 'h001'),
+      "rawcode completion lists the project's objects")
+    check(#objbrowser.complete_rawcode('zzzz') == 0, 'rawcode completion filters by prefix')
   end
 end
 
