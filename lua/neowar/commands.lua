@@ -181,16 +181,29 @@ function M.build(arg, name)
   end)
 end
 
+--- Debounced build per project root (shared by build_on_save and
+--- the external-change watch): a burst of writes/pushes across
+--- projects must not starve or retarget each other's builds.
+local build_timers = {}
+local function schedule_build(root, ms)
+  local fn = build_timers[root]
+  if not fn then
+    fn = util.debounce(ms, function()
+      build_timers[root] = nil
+      -- Another project's build holds the flag: retry shortly
+      -- instead of dropping this root's rebuild.
+      if building then return schedule_build(root, ms) end
+      M.build(root .. '/wc3.bni')
+    end)
+    build_timers[root] = fn
+  end
+  fn()
+end
+
 --- Build after a project file is written (setup option
 --- `build_on_save`): debounced, and silent while a build runs.
 function M.register_build_on_save()
   local group = vim.api.nvim_create_augroup('neowar-build-on-save', { clear = true })
-  local pending_root = nil
-  local run = util.debounce(400, function()
-    local root = pending_root
-    pending_root = nil
-    if root and not building then M.build(root .. '/wc3.bni') end
-  end)
   vim.api.nvim_create_autocmd('BufWritePost', {
     group = group,
     callback = function(ev)
@@ -200,8 +213,7 @@ function M.register_build_on_save()
         or util.ext_of(path) == 'bni') then return end
       local manifest_path = util.manifest_of(path)
       if not manifest_path then return end
-      pending_root = util.dirname(manifest_path)
-      run()
+      schedule_build(util.dirname(manifest_path), 400)
     end,
   })
 end
@@ -219,6 +231,21 @@ function M.stop_test_map()
   M._test_job = nil
   pcall(vim.fn.jobstop, job.job)
   util.info('WC3: stopping the game...')
+end
+
+--- Build when a project file changes on disk outside Neovim (setup
+--- option `build_on_external_change`): the server's File pushes,
+--- debounced; builds' own outputs (.w3x) never match the extensions.
+function M.register_watch_build()
+  local exts = { j = true, zn = true, lua = true, as = true, bni = true, wts = true, fdf = true, toc = true }
+  for ext in pairs(require('neowar.lang').BINARY_TEXT_EXTS) do exts[ext] = true end
+  require('neowar.lsp').on_file_hook = function(msg)
+    local _, path = util.id_and_path(msg.id or '')
+    if path == '' or not exts[util.ext_of(path)] then return end
+    local manifest_path = util.manifest_of(path)
+    if not manifest_path then return end
+    schedule_build(util.dirname(manifest_path), 800)
+  end
 end
 
 --- Stop the running build (or Test Map preparation).

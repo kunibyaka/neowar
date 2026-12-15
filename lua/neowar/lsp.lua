@@ -262,7 +262,12 @@ local function schedule_refresh(uri, method, ms)
   end)
 end
 
+-- Optional extra listener for server File pushes (the decoded
+-- message), set by commands' external-change watch build.
+M.on_file_hook = nil
+
 local function on_file(msg)
+  if M.on_file_hook then pcall(M.on_file_hook, msg) end
   if not state.initialized then
     state.buffered_files[msg.id] = msg
     return

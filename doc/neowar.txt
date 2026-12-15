@@ -27,7 +27,8 @@ The plugin also auto-setups when sourced unless
 `vim.g.neowar_no_auto_setup` is set. Options (all optional):
 `bin`, `cli_bin`, `roots`, `lazy` (default true), `lua`, `languages`,
 `map_page`, `warraft_url`, `query_timeout_ms`, `rename_warn_in_maps`,
-`image_command`, `build_dir`, `build_on_save`, `log_level`. See
+`image_command`, `build_dir`, `build_on_save`,
+`build_on_external_change`, `log_level`. See
 `neowar.config`.
 
 ==============================================================================

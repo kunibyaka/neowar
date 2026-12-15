@@ -154,6 +154,9 @@ function M.setup(user)
   if config.get().build_on_save then
     require('neowar.commands').register_build_on_save()
   end
+  if config.get().build_on_external_change then
+    require('neowar.commands').register_watch_build()
+  end
   register_commands()
 
   local group = vim.api.nvim_create_augroup('neowar', { clear = true })

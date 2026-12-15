@@ -139,6 +139,39 @@ check(wait_until(function()
   return #vim.lsp.get_clients({ name = 'neowar' }) > 0
 end, 20000), 'LSP client attached (commands spec)')
 
+-- ------------------------------------------------------------ build_on_external_change
+check(require('neowar.config').defaults.build_on_external_change == false,
+  'build_on_external_change defaults off')
+if has_cli then
+  -- The fixture project itself (a root here): an outside write to
+  -- its main.j pushes, and the watch builds it (the build fails --
+  -- no map files in root/ -- but the attempt is the behaviour).
+  local wmain = fixture .. '/src/main.j'
+  vim.cmd.edit(vim.fn.fnameescape(wmain))
+  local wloaded = false
+  server.loaded(function() wloaded = true end)
+  wait_until(function() return wloaded end, 30000)
+  commands.register_watch_build()
+  local watch_hook = require('neowar.lsp').on_file_hook
+  local watch_pushes = 0
+  require('neowar.lsp').on_file_hook = function(msg)
+    local _, pth = util.id_and_path(msg.id or '')
+    if pth == wmain then watch_pushes = watch_pushes + 1 end
+    if watch_hook then watch_hook(msg) end
+  end
+  write(wmain, (read(wmain) or '') .. '// external change\n')
+  local watch_built = wait_until(function()
+    return text_of_named('wc3log://WC3-Build'):find(
+      'build --project ' .. fixture, 1, true) ~= nil
+  end, 60000)
+  check(watch_built, 'build_on_external_change builds after an outside write'
+    .. ' (main.j pushes=' .. watch_pushes .. ')')
+  require('neowar.lsp').on_file_hook = nil
+  vim.cmd('bwipeout!')
+else
+  io.write('skip: CLI-dependent watch-build checks\n')
+end
+
 -- ------------------------------------------------------------ :Wc3Hex
 if vim.fn.executable('xxd') == 1 then
   local blob = cmd_dir .. '/blob.bin'
@@ -608,6 +641,7 @@ if has_cli and has_map then
 else
   io.write('skip: CLI/sample-map-dependent build_on_save checks\n')
 end
+
 
 -- ------------------------------------------------------------ object browser + info
 do

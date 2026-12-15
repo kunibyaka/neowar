@@ -52,6 +52,9 @@ M.defaults = {
   --- Rebuild the map (debounced) after a project file is written.
   --- Writes during a running build are skipped, not queued.
   build_on_save = false,
+  --- Rebuild the map (debounced) when a project file changes on disk
+  --- outside Neovim (the server watches and pushes File messages).
+  build_on_external_change = false,
   --- Log level for `vim.notify` diagnostics of the plugin itself.
   log_level = vim.log.levels.WARN,
 }
