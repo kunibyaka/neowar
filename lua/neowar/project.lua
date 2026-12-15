@@ -141,6 +141,14 @@ function M.settings_of(root, text, cb)
     if not ok then
       return cb(nil, ('wc3 settings (%s): %s'):format(r.code, (r.err:gsub('%s+$', '') or r.out)))
     end
+    -- JSON null decodes to vim.NIL (truthy userdata): normalize the
+    -- test section's nullable fields or `not test.game` never fires
+    -- for a folder settings did not recognise.
+    if type(decoded) == 'table' and type(decoded.test) == 'table' then
+      for k, v in pairs(decoded.test) do
+        if v == vim.NIL then decoded.test[k] = nil end
+      end
+    end
     cb(decoded, nil)
   end)
 end
@@ -178,7 +186,10 @@ function M.choose_game(manifest_path, cb)
       end
       M.settings_of(root, after, function(settings, err)
         local test = settings and settings.test
-        if err or not test or test.error or not test.game then
+        -- Refuse only when settings did not recognise a game folder
+        -- (test.game): test.error also covers Test Map state (a
+        -- missing wc3-run), which must not block recording the folder.
+        if err or not test or not test.game then
           local why = (test and test.error) or err or 'not a Warcraft III folder'
           vim.ui.select({ 'Choose Another…', 'Cancel' }, { prompt = 'WC3: ' .. why }, function(choice)
             if choice == 'Choose Another…' then ask() else cb(false) end
