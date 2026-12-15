@@ -506,6 +506,10 @@ local STANDARD_KINDS = {
   destructable = { slk = 'Units\\DestructableData.slk', ext = 'w3h' },
 }
 
+local STANDARD_ORDER = { 'unit', 'ability', 'item', 'upgrade', 'doodad', 'destructable' }
+
+M._standard_kinds = STANDARD_KINDS
+
 --- The ids (first column, rows below the header row) of an SLK text.
 local function slk_ids(text)
   local ids, seen = {}, {}
@@ -529,6 +533,8 @@ local function slk_ids(text)
   end
   return ids
 end
+
+M._slk_ids = slk_ids
 
 local function open_existing_section(target, code)
   local name = target.inner or target.file

@@ -807,6 +807,22 @@ do
     check(after:find('_parent', 1, true) == nil,
       ':Wc3ObjectStandards changed copy has no _parent')
     vim.cmd('bwipeout!')
+
+    -- Every kind's SLK yields ids (paths + first-column format).
+    if has_cli then
+      local backend = require('neowar.modelbackend')
+      for kind, info in pairs(objbrowser._standard_kinds) do
+        local sbytes, sdone = nil, false
+        backend.read(objproj_bni, '', info.slk, false,
+          function(b) sbytes = b; sdone = true end)
+        wait_until(function() return sdone end, 60000)
+        local sids = sbytes and objbrowser._slk_ids(sbytes) or {}
+        check(#sids > 0, ':Wc3ObjectStandards SLK for ' .. kind .. ' yields ids')
+      end
+      backend.stop()
+    else
+      io.write('skip: CLI-dependent SLK coverage checks\n')
+    end
   end
 end
 
