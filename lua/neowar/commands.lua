@@ -437,11 +437,15 @@ function M.expand_macros()
   local buf = util.scratch(uri, '// expanding…\n', 'jass', true)
   vim.cmd('vsplit')
   vim.api.nvim_win_set_buf(0, buf)
-  server.query(Q.CONTENT, src_id, 0, 0, 'expanded', nil, function(answer)
-    if answer and answer.text then
-      util.scratch(uri, answer.text, 'jass', true)
-      require('neowar.lsp').start_client(buf)
-    end
+  -- The expansion is the analysis's: a query sent just after opening
+  -- the file can race it and come back empty.
+  server.loaded(function()
+    server.query(Q.CONTENT, src_id, 0, 0, 'expanded', nil, function(answer)
+      if answer and answer.text then
+        util.scratch(uri, answer.text, 'jass', true)
+        require('neowar.lsp').start_client(buf)
+      end
+    end)
   end)
   tracked_scratch_refresh(src_name, uri, Q.CONTENT, 'jass', true)
 end

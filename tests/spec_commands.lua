@@ -246,33 +246,27 @@ end, 60000), ':Wc3Fix removes the unused local')
 check(notified('WC3 Fix:'), ':Wc3Fix reports what it did')
 
 -- ------------------------------------------------------------ :Wc3ExpandMacros
-local exp = fixture .. '/src/expandme.j'
-write(exp, table.concat({
-  '//! textmacro MakeFunc',
-  'function madeByMacro takes nothing returns nothing',
+write(fixture .. '/src/macros.j', table.concat({
+  '//! textmacro Getter takes NAME, TYPE',
+  'function Get$NAME$ takes nothing returns $TYPE$',
+  '    return Nope$NAME$',
   'endfunction',
-  '//! endtextmacro',
-  '//! run MakeFunc', '',
+  '//! endtextmacro', '',
+}, '\n'))
+local exp = fixture .. '/src/gold.j'
+write(exp, table.concat({
+  'globals', '    integer Gold = 0', 'endglobals',
+  '//! runtextmacro Getter("Gold", "integer")', '',
 }, '\n'))
 vim.cmd.edit(vim.fn.fnameescape(exp))
 commands.expand_macros()
 check(text_of_named('wc3expanded://') ~= '',
   ':Wc3ExpandMacros opens the expanded view')
--- XFAIL (recorded 2026-12-15): with this wc3 server build, QUERY
--- CONTENT with text='expanded' answers empty for ordinary sources
--- (plain '' answers the source), so the view stays '// expanding...'.
--- The check below turns into a hard pass once the server/plugin
--- agree on what 'expanded' means; until then it is reported, not
--- counted, so the suite stays green without hiding the gap.
-local expanded_ok = wait_until(function()
+check(wait_until(function()
   local t = text_of_named('wc3expanded://')
-  return t:find('madeByMacro', 1, true) ~= nil and t:find('textmacro', 1, true) == nil
-end, 10000)
-if expanded_ok then
-  check(true, ':Wc3ExpandMacros expands the textmacro')
-else
-  io.write('xfail: :Wc3ExpandMacros expansion is empty from this server (CONTENT expanded)\n')
-end
+  return t:find('function GetGold', 1, true) ~= nil
+    and t:find('runtextmacro', 1, true) == nil
+end, 30000), ':Wc3ExpandMacros expands the textmacro (GetGold made)')
 
 -- ------------------------------------------------------------ show code views
 if has_game then
