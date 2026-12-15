@@ -1,0 +1,91 @@
+-- Pure protocol roundtrips (no server process).
+local protocol = require('neowar.protocol')
+
+local failures = 0
+local function check(cond, msg)
+  if not cond then
+    failures = failures + 1
+    io.write('FAIL: ' .. msg .. '\n')
+  end
+end
+
+-- Writer/Reader primitives.
+local w = protocol.writer()
+w:u8(255):u32(0x01020304):i32(-2):u32(4294967295):string('héllo'):bytes('a\0b'):range({ 1, 2, 3, 4 })
+local r = protocol.reader(table.concat(w.parts))
+check(r:u8() == 255, 'u8 roundtrip')
+check(r:u32() == 0x01020304, 'u32 roundtrip')
+check(r:i32() == -2, 'i32 negative roundtrip')
+check(r:u32() == 4294967295, 'u32 max roundtrip')
+check(r:string() == 'héllo', 'string roundtrip')
+check(r:bytes() == 'a\0b', 'bytes with NUL roundtrip')
+local range = r:range()
+check(range[1] == 1 and range[2] == 2 and range[3] == 3 and range[4] == 4, 'range roundtrip')
+
+-- Frame layout: u32 body length (LE) | u8 kind | body.
+local frame = protocol.encode.init({ '/a', '/bb' })
+local len = protocol.frame_body_length(frame, 1)
+check(len == #frame - 5, 'frame_body_length')
+check(frame:byte(5) == protocol.KIND.INIT, 'init kind byte')
+local body = frame:sub(6)
+local rd = protocol.reader(body)
+check(rd:list_count() == 2, 'init roots count')
+check(rd:string() == '/a' and rd:string() == '/bb', 'init roots')
+
+-- Query frame fields in wire order.
+local q = protocol.encode.query(42, protocol.QUERY.HOVER, '/x.j', 3, 5, 'txt')
+check(q:byte(5) == protocol.KIND.QUERY, 'query kind')
+local qr = protocol.reader(q:sub(6))
+check(qr:u32() == 42, 'query request id')
+check(qr:u8() == protocol.QUERY.HOVER, 'query kind value')
+check(qr:string() == '/x.j', 'query id')
+check(qr:u32() == 3 and qr:u32() == 5, 'query pos')
+check(qr:string() == 'txt', 'query text')
+
+-- Decode a hand-built File answer (server -> editor), the shape the
+-- integration spec then sees from the real server.
+local function w_str(s) return protocol.writer():string(s) end
+local fw = protocol.writer()
+fw:string('/p/src/demo.j'):i32(3)
+fw:list_count(1)
+fw:u8(0):range({ 1, 2, 1, 9 }):string('boom'):string('some-rule')
+fw:string('Fix it'):list_count(1)
+fw:range({ 1, 2, 1, 3 }):string('x')
+fw:list_count(1)
+fw:string('/p/other.j'):range({ 0, 0, 0, 4 }):string('related!')
+fw:list_count(5)
+local toks = { 0, 0, 7, 17, 0 }
+for _, t in ipairs(toks) do fw:u32(t) end
+fw:u8(1)
+local msg = protocol.decode(protocol.KIND.FILE, table.concat(fw.parts))
+check(msg ~= nil and msg.kind == 'file', 'file decode kind')
+check(msg.id == '/p/src/demo.j' and msg.version == 3, 'file id/version')
+check(#msg.diagnostics == 1, 'file diagnostics count')
+local d = msg.diagnostics[1]
+check(d.severity == 0 and d.message == 'boom' and d.rule == 'some-rule', 'diagnostic fields')
+check(d.fix ~= nil and d.fix.title == 'Fix it' and d.fix.edits[1].text == 'x', 'diagnostic fix')
+check(d.related[1].message == 'related!' and d.related[1].id == '/p/other.j', 'diagnostic related')
+check(#msg.tokens == 5 and msg.tokens[4] == 17, 'file tokens')
+check(msg.generated == true, 'file generated flag')
+
+-- Answer decode with a block range.
+local aw = protocol.writer()
+aw:u32(7):string('hover text'):list_count(1)
+aw:string('/p/a.j'):range({ 0, 1, 0, 5 }):string('Foo'):string('ns'):u8(16)
+aw:u8(1):range({ 0, 0, 9, 0 })
+local ans = protocol.decode(protocol.KIND.ANSWER, table.concat(aw.parts))
+check(ans.request == 7 and ans.text == 'hover text', 'answer head')
+check(ans.locations[1].kind == 'enum member', 'answer symbol kind map')
+check(ans.locations[1].block[3] == 9, 'answer block range')
+
+-- Unknown kind decodes to nil (skipped, never fatal).
+check(protocol.decode(200, 'anything') == nil, 'unknown kind skipped')
+
+if failures > 0 then
+  io.write(('spec_protocol: %d failure(s)\n'):format(failures))
+  io.flush()
+  os.exit(1)
+end
+io.write('spec_protocol: OK\n')
+io.flush()
+os.exit(0)
