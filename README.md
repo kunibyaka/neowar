@@ -167,8 +167,11 @@ tests/run.sh [path-to-wc3] [path-to-game-folder]
 ```
 
 Headless specs (protocol roundtrips; integration against a fixture
-project and, when given, a real game folder). See `AGENTS.md` before
-changing protocol/LSP/object-buffer behaviour.
+project and, when given, a real game folder; a commands spec for the
+one-shot `:Wc3*` commands, with a sample `.w3x` built by the fixture
+step when the full `wc3` CLI is at hand). `NEOWAR_TEST_BUILD=1` also
+runs `:Wc3Build` on the fixture (a game folder is required for that).
+See `AGENTS.md` before changing protocol/LSP/object-buffer behaviour.
 
 ## License / upstream
 

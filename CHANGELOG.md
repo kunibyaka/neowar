@@ -12,3 +12,14 @@
 - Removed from the plans (no TUI form): World Editor / model viewer /
   console / Edit-UI webviews, DAP debugger, RMBG, model previews,
   WarRaft publish.
+- Tests: `spec_commands.lua` for the one-shot `:Wc3*` commands, and a
+  working `NEOWAR_TEST_BUILD=1` fixture (`wc3 mcp map_new` makes the
+  fixture's map files; a game folder is required).
+- Fixes found by the new specs: `:Wc3Hex` write-back now reverses the
+  displayed dump (`xxd -r`; `-p` read the offset column as bytes and
+  corrupted the file); a relative `bin`/`cli_bin` is absolutized so
+  project-cwd CLI runs resolve it; `wc3 settings` test-section nulls
+  are normalized (`vim.NIL`), so `:Wc3ChooseGame` accepts a recognised
+  game folder even when wc3-run is missing and `:Wc3ProjectInfo`
+  shows no userdata fields; the build error count; `syntax/txt2.vim`
+  unmatched pattern group.
