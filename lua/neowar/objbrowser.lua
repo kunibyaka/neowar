@@ -68,21 +68,26 @@ end
 --- fired together). `cb({rawcode = {name=, kind=}})`; codes the
 --- server does not know are absent from the table.
 function M.resolve(id, codes, cb)
-  local results, remaining = {}, #codes
-  if remaining == 0 then return cb(results) end
-  for _, code in ipairs(codes) do
-    server.query(protocol.QUERY.OBJECT_NAMES, id, 0, 0, code, nil, function(answer)
-      if answer and answer.text then
-        local ok, decoded = pcall(vim.json.decode, answer.text)
-        if ok and type(decoded) == 'table' and type(decoded[code]) == 'table' then
-          local hit = decoded[code]
-          results[code] = { name = as_string(hit[1]), kind = as_string(hit[2]) }
+  local results = {}
+  if #codes == 0 then return cb(results) end
+  -- Names come from the loaded project's game layers: a query sent
+  -- just after opening a file can race that load and miss them.
+  server.loaded(function()
+    local remaining = #codes
+    for _, code in ipairs(codes) do
+      server.query(protocol.QUERY.OBJECT_NAMES, id, 0, 0, code, nil, function(answer)
+        if answer and answer.text then
+          local ok, decoded = pcall(vim.json.decode, answer.text)
+          if ok and type(decoded) == 'table' and type(decoded[code]) == 'table' then
+            local hit = decoded[code]
+            results[code] = { name = as_string(hit[1]), kind = as_string(hit[2]) }
+          end
         end
-      end
-      remaining = remaining - 1
-      if remaining == 0 then cb(results) end
-    end)
-  end
+        remaining = remaining - 1
+        if remaining == 0 then cb(results) end
+      end)
+    end
+  end)
 end
 
 --- Parse a converted object file's text: one entry per `[rawcode]`
@@ -249,7 +254,11 @@ function M.info(rawcodes)
   if #codes == 0 then
     return util.notify('WC3: name a rawcode, e.g. :Wc3ObjectInfo hfoo', vim.log.levels.WARN)
   end
-  local id = select(1, util.id_and_path(vim.api.nvim_buf_get_name(0)))
+  -- Plain path id when there is one: project resolution (the game
+  -- layers names come from) keys off the file's place, and a
+  -- wc3obj:// buffer's URI id can miss its project.
+  local doc_id, path = util.id_and_path(vim.api.nvim_buf_get_name(0))
+  local id = path ~= '' and path or doc_id
   if id == '' then
     local found = util.manifest_of(vim.uv.cwd())
     id = found or ''
