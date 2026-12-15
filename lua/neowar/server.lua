@@ -68,7 +68,9 @@ function M.find_bin()
     if vim.uv.fs_stat(path) then
       local base = util.basename(path)
       local mode = (base == 'wc3-server' or base == 'wc3-server.exe') and 'server' or 'cli'
-      return { path = path, mode = mode }
+      -- Absolutize: spawns run with cwd=<project>, where a relative
+      -- bin (from setup) would not resolve.
+      return { path = vim.fn.fnamemodify(path, ':p'), mode = mode }
     end
   end
   return nil, 'no wc3 binary found (config.bin, $WC3_BIN, ' .. root
@@ -93,7 +95,8 @@ function M.find_cli()
   add(util.join(root, 'bin', 'wc3'))
   add(vim.fn.exepath('wc3'))
   for _, path in ipairs(candidates) do
-    if vim.uv.fs_stat(path) then return path end
+    -- Absolutize, as in find_bin: CLI runs use cwd=<project>.
+    if vim.uv.fs_stat(path) then return vim.fn.fnamemodify(path, ':p') end
   end
   return nil, 'no full `wc3` CLI binary found (only the language server); '
     .. 'build one with :Wc3BuildServer'
