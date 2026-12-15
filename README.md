@@ -124,13 +124,17 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 ```lua
 {
   dir = '~/bowa/neowar', -- or your clone path; no build step
-  cmd = { 'Wc3Build', 'Wc3TestMap', 'Wc3NewProject', 'Wc3MapFiles' },
-  ft = { 'jass', 'zinc', 'bni', 'w3a', 'wtg' },
+  lazy = false, -- loads at startup; the wc3 server itself still starts lazily
   opts = {
     bin = '/path/to/wc3', -- optional; see resolution order above
   },
 }
 ```
+
+(Lazy-loading by `cmd`/`ft` instead needs *every* `:Wc3*` command and
+supported filetype listed — see `lua/neowar/init.lua` and
+`lua/neowar/lang.lua` — or those commands/files silently won't load
+the plugin.)
 
 Or manually: clone anywhere, add it to `runtimepath`, and call
 `require('neowar').setup({})` (auto-setup runs unless
