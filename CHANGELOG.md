@@ -18,6 +18,8 @@
 - `:Wc3ObjectBrowser` lists a project/map's objects by rawcode, name
   and kind and opens the picked one at its section; `:Wc3ObjectInfo`
   resolves rawcodes to names/kinds in a float.
+- `:Wc3AiCondition` shows an AI condition's parsed phrase and
+  validation errors for the `[condition]` at the cursor in a `.wai`.
 - Tests: `spec_commands.lua` for the one-shot `:Wc3*` commands, and a
   working `NEOWAR_TEST_BUILD=1` fixture (`wc3 mcp map_new` makes the
   fixture's map files; a game folder is required).

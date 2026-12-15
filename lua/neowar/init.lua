@@ -104,6 +104,8 @@ local function register_commands()
     { nargs = '?', desc = "neowar: objects of the project/map (open one)" })
   cmd('Wc3ObjectInfo', function(a) commands.object_info(a.fargs) end,
     { nargs = '*', desc = 'neowar: rawcodes resolved to names/kinds' })
+  cmd('Wc3AiCondition', function(a) commands.ai_condition(a.args ~= '' and a.args or nil) end,
+    { nargs = '*', desc = "neowar: an AI condition parsed (name/phrase/errors)" })
   cmd('Wc3Txt2Preview', function() commands.txt2_preview() end,
     { desc = 'neowar: preview a .txt2 as HTML in the browser' })
   cmd('Wc3TriggerView', function(a) commands.trigger_view(path_arg(a)) end,

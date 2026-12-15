@@ -75,6 +75,7 @@ COMMANDS					*neowar-commands*
 :Wc3McpConfig			Print an .mcp.json snippet for `wc3 mcp`
 :Wc3ObjectBrowser [proj|map]	Objects of the project/map (open one)
 :Wc3ObjectInfo [rawcode...]	Rawcodes resolved to names/kinds
+:Wc3AiCondition [expr]		An AI condition parsed (phrase/errors)
 
 Not in neowar (no TUI form): the World Editor / model viewer /
 console / UI-editor webviews, the DAP debugger, background removal,

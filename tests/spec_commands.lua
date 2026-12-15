@@ -562,6 +562,50 @@ do
   end
 end
 
+-- ------------------------------------------------------------ :Wc3AiCondition
+if has_game then
+  local ai_path = cmd_dir .. '/objproj/root/test.wai'
+  local one_skills = 'skills=' .. string.rep('AOmi,', 9) .. 'AOmi'
+  local ai_text = '[wai]\nversion=2\nname="Test AI"\nrace=2\n'
+    .. string.rep(one_skills .. '\n', 9)
+    .. '\n[condition]\nindex=0\nname="Test"\n'
+    .. 'test=GetBooleanAnd(condition:OperatorCompareBoolean("true", OperatorEqualENE, "true") ~"", '
+    .. 'condition:OperatorCompareBoolean("true", OperatorEqualENE, "true") ~"")\n'
+  local ai_args = server.wait_for(function(cb)
+    server.objects(1, ai_path, ai_text, cb)
+  end, 30000)
+  local ai_bin, ai_err = ai_args and ai_args[2], ai_args and ai_args[1]
+  check(ai_bin ~= nil, 'ai fixture built (' .. tostring(ai_err) .. ')')
+  if ai_bin then
+    write(ai_path, ai_bin)
+    vim.cmd.edit(vim.fn.fnameescape(ai_path))
+    for i, l in ipairs(vim.api.nvim_buf_get_lines(0, 0, -1, false)) do
+      if l:sub(1, 5) == 'test=' then
+        vim.api.nvim_win_set_cursor(0, { i, 0 })
+        break
+      end
+    end
+    close_floats()
+    commands.ai_condition(nil)
+    check(wait_float('GetBooleanAnd', 30000),
+      ':Wc3AiCondition parses the condition at the cursor (float: '
+        .. floats_text():gsub('\n', ' | '):sub(1, 200) .. ')')
+    check(floats_text():find(', known)', 1, true) ~= nil,
+      ':Wc3AiCondition reports a known condition')
+    check(floats_text():find(' and ', 1, true) ~= nil,
+      ':Wc3AiCondition shows the condition phrase')
+    close_floats()
+    commands.ai_condition('NoSuchCondition()')
+    check(wait_float('unknown', 30000), ':Wc3AiCondition marks an unknown condition')
+    check(floats_text():find('Errors:', 1, true) ~= nil,
+      ':Wc3AiCondition lists validation errors')
+    close_floats()
+    vim.cmd('bwipeout!')
+  end
+else
+  io.write('skip: game-dependent ai-condition checks (NEOWAR_TEST_GAME unset)\n')
+end
+
 -- ------------------------------------------------------------ server floats + roots
 close_floats()
 commands.server_status()
