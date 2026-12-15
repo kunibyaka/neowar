@@ -1,0 +1,85 @@
+*neowar.txt* Warcraft III map development in Neovim
+
+Author: neowar contributors
+License: MIT (the `wc3` binary and protocol are upstream WarRaft/wc3-rs, CC0-1.0)
+
+==============================================================================
+INTRODUCTION					*neowar-intro*
+
+neowar fronts the `wc3` binary: `wc3 server` (language backend) plus
+the `wc3 build|test|settings|split` CLI. A map is a project of plain
+files rooted at a `wc3.bni`. Code and the map's binary files are
+edited as text; `:Wc3Build` makes the `.w3x`.
+
+Requirements: Neovim >= 0.11 and a `wc3` binary (see `:Wc3BuildServer`
+and the README). Run `:checkhealth neowar` to diagnose setup.
+
+==============================================================================
+SETUP						*neowar-setup*
+
+>lua
+  require('neowar').setup({
+    bin = '/path/to/wc3',   -- optional, see lua/neowar/config.lua
+  })
+<
+
+The plugin also auto-setups when sourced unless
+`vim.g.neowar_no_auto_setup` is set. Options (all optional):
+`bin`, `cli_bin`, `roots`, `lazy` (default true), `lua`, `languages`,
+`map_page`, `warraft_url`, `query_timeout_ms`, `rename_warn_in_maps`,
+`image_command`, `build_dir`, `log_level`. See `neowar.config`.
+
+==============================================================================
+COMMANDS					*neowar-commands*
+
+:Wc3Build [name]		Build the map (saved first; streamed log)
+:Wc3TestMap			Build and run the map in the game
+:Wc3ProjectInfo			Project/Test Map state float
+:Wc3ProjectSettings		Alias of :Wc3ProjectInfo
+:Wc3AllSettings		wc3.bni with every default (read-only)
+:Wc3ChooseGame			Choose + check + write the game folder
+:Wc3Fix				Apply the server's Fix to the file
+:Wc3ExpandMacros		The file as its textmacros make it
+:Wc3ShowJass			A trigger as JASS (live view)
+:Wc3ShowLua			A trigger as Lua (live view)
+:Wc3ShowAngelScript		A trigger as AngelScript (live view)
+:Wc3Split			Split a .j into files by part
+:Wc3ModelConvert		Convert MDX <-> MDL beside the model
+:Wc3ImageConvert [fmt] [files...]  Convert images (blp/png/jpg/tga)
+:Wc3ImageInfo			Image version/encoding/mips
+:Wc3PreviewImage		Preview the image (converted PNG)
+:Wc3Hex [file]			Open a file as an xxd buffer (:w writes back)
+:Wc3NewProject [dir]		New wc3.bni project in a folder
+:Wc3NewProjectFromMap [map]	New project from a .w3x/.w3m
+:Wc3MapInfo [map]		A map's info page data
+:Wc3MapRestoreNames[!] [map]	Restore (listfile) names (! = deep search)
+:Wc3MapToFolder [map]		Convert a map's named files to a folder
+:Wc3MapFiles [map]		List and open a map's files
+:Wc3Maps				Projects/maps under the cwd
+:Wc3AssetPlan [file]		What publishing an asset would upload
+:Wc3Txt2Preview		Render a .txt2 to HTML in the browser
+:Wc3DeclarationsCheck		Check warraft.org declarations now
+:Wc3ServerLog			Server stderr + busy steps
+:Wc3ServerStatus		Server binary and busy steps
+:Wc3RestartServer		Restart wc3 server (+ LSP client)
+:Wc3RootsChanged		Re-send workspace roots to the server
+:Wc3BuildServer [dir]		Build wc3 from source into bin/
+:Wc3McpConfig			Print an .mcp.json snippet for `wc3 mcp`
+
+Phase-2 stubs (say so when run): :Wc3TriggerView, :Wc3SlkTable,
+:Wc3Storage, :Wc3WorldEditor, :Wc3ModelViewer, :Wc3Publish,
+:Wc3PublishAsset. Edit the text forms meanwhile.
+
+==============================================================================
+EDITING					*neowar-editing*
+
+Supported filetypes attach to the LSP shim automatically: hover (K),
+definition, references, rename, symbols, completion, signature help,
+formatting, folding, inlay hints, colors, code actions (`gra`) and
+diagnostics work as with any Neovim LSP server. Binary map files
+(.w3a, .w3i, .doo, .wtg, .mdl-from-.mdx, ...) open as text
+(`wc3obj://` buffers) and save back converted; files inside a map
+open as `wc3map://` too. A `.w3x` opens as an info page.
+
+==============================================================================
+vim:tw=78:ts=8:noet:ft=help:norl:

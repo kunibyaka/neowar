@@ -1,0 +1,171 @@
+# neowar
+
+Warcraft III map development in Neovim, over the same `wc3` binary and
+project model as [WarRaft's VS Code extension](https://github.com/WarRaft/wc3-rs)
+(`wc3-rs`): a map is a project of plain files (`wc3.bni`) — scripts,
+triggers, object data, terrain, placed things, imports — edited as text
+and built into a `.w3x`.
+
+neowar is the Neovim shell around `wc3 server`. All language logic
+(parsing JASS/vJASS/Zinc/Lua/AngelScript, lint, the project/layer model,
+builds) lives in that one Rust binary; this plugin is pure Lua: a port
+of the extension's binary wire protocol, an in-process LSP translator
+(`vim.lsp.start` with a Lua `cmd`), binary-files-as-text buffers, and
+`:Wc3*` commands.
+
+## Features
+
+Implemented and tested headless against a locally built `wc3` + a
+Classic (1.26a) game folder:
+
+- **Full LSP surface** via the shim: project-wide diagnostics (lint
+  rule codes, quick fixes, related locations — including files never
+  opened), semantic highlighting, hover (with warraft.org declaration
+  docs, `@pure`/`@color`/`@rawcode`/`@file`/`@frame` extensions and
+  post links), go-to-definition, references, document highlight,
+  rename (with the map-rewrite warning), document/workspace symbols,
+  completion (code names, FDF frames/keys in strings, `wc3.bni` path
+  completion), signature help, formatting, folding, inlay hints
+  (object-field names and types, header settings), document colors,
+  document links, code actions (diagnostic fixes, the server's Fix
+  actions, whole-file Fix) and code lenses (Build buttons in
+  `wc3.bni`, the generated-script note). Works with any completion
+  engine / Trouble / Telescope setup the user already has.
+- **Languages**: JASS + vJASS-in-`.j`, Zinc, Lua, AngelScript, BNI
+  (`wc3.bni`, game tables like `TriggerData.txt`, `X.patch.txt`),
+  WTS, txt2, FDF/TOC, MDL — detected as filetypes, analyzed by the
+  server under each project's `wc3.bni` settings. Minimal regex
+  `syntax/` files cover editing with no server running.
+- **Binary files as text**: object data (`.w3a/.w3b/.w3d/.w3h/.w3q/.w3t/.w3u`,
+  `.w3o`), cameras, regions, sounds, terrain header, map info,
+  doodads/units (`war3map.doo`, `war3mapUnits.doo`), replays, imports,
+  minimap icons, the custom script (`.wct`), triggers (`.wtg`),
+  AI editor data (`.wai`) and models (`.mdx` as MDL) open as their
+  text form (`wc3obj://` buffers) and save back into the binary file;
+  unreadable files show the error with `:Wc3Hex` as the way to the
+  bytes; `.wtg`/`.wct` save paired. Files *inside* a map open the
+  same way (`wc3map://…/map.w3x/war3map.w3i`) through the server's
+  map filesystem; opening a `.w3x` shows an info page.
+- **Commands**: `:Wc3Build [name]`, `:Wc3TestMap` (game in a floating
+  terminal), `:Wc3ProjectInfo`/`:Wc3ProjectSettings`, `:Wc3AllSettings`
+  (read-only view with defaults, following `wc3.bni` as typed),
+  `:Wc3ChooseGame`, `:Wc3Fix`, `:Wc3ExpandMacros`, `:Wc3ShowJass` /
+  `:Wc3ShowLua` / `:Wc3ShowAngelScript` (a trigger's generated code,
+  live), `:Wc3Split`, `:Wc3ModelConvert`, `:Wc3ImageConvert`,
+  `:Wc3ImageInfo`, `:Wc3PreviewImage`, `:Wc3Hex` (xxd buffers),
+  `:Wc3NewProject`, `:Wc3NewProjectFromMap`, `:Wc3MapInfo`,
+  `:Wc3MapRestoreNames`, `:Wc3MapToFolder`, `:Wc3MapFiles`,
+  `:Wc3Maps`, `:Wc3AssetPlan`, `:Wc3DeclarationsCheck`,
+  `:Wc3ServerLog`, `:Wc3ServerStatus`, `:Wc3RestartServer`,
+  `:Wc3RootsChanged`, `:Wc3Txt2Preview`, `:Wc3McpConfig`, and
+  `:Wc3BuildServer` (below).
+- **warraft.org declarations**: hover descriptions for the game's
+  natives fetched and cached (`stdpath('state')/neowar/declarations.json`,
+  shared with `wc3 mcp`), version-checked hourly.
+
+Not in v1 (phase 2, commands exist as stubs saying so): the visual
+trigger editor as a buffer UI, the SLK grid, the game-files storage
+explorer, and the WebGL panels (World Editor, model viewer, in-game
+UI editor, units console) — those are VS Code webviews in upstream
+and have no terminal form; the text forms above cover their files.
+Publish-to-WarRaft (browser OAuth + secret store upstream) and the
+DAP debugger are likewise deferred; `:Wc3AssetPlan` shows what
+publishing would upload.
+
+## Requirements
+
+- Neovim ≥ 0.11 (`vim.uv`, `vim.lsp.start` in-process `cmd`,
+  `vim.system`, `vim.ui.open`).
+- The `wc3` binary (the one binary: `wc3 server` is the language
+  backend; `build`/`test`/`settings`/`split` ride along). A lone
+  `wc3-server` binary also works for editing (build/test commands
+  then point at `:Wc3BuildServer`).
+- For name/object/trigger checks: a game folder in the project
+  (`[project] game=` in `wc3.bni`) — `:Wc3ChooseGame` writes it.
+- `xxd` for `:Wc3Hex`; `curl` for declaration docs; `cargo` + `cmake`
+  only for `:Wc3BuildServer`.
+
+### Getting the binary
+
+Resolution order: `bin` in setup → `$WC3_BIN` → `<plugin>/bin/wc3`
+(then `wc3-server`) → PATH.
+
+- x86-64 Linux/macOS/Windows: the
+  [GitHub release](https://github.com/WarRaft/wc3-rs/releases/latest)
+  (`wc3-linux`/`wc3-macos`/`wc3-windows.exe`). Note the x86-64 Linux
+  binary **aborts on aarch64/16K-page machines** (jemalloc built for
+  4K pages) — verified on this machine.
+- Any platform, native: `:Wc3BuildServer` (or
+  `scripts/build-server.sh [dir]`) clones the ~37 sibling WarRaft
+  crates next to `wc3-rs` (they are path dependencies by design) and
+  `cargo build --release`s the CLI + server into `<plugin>/bin/`.
+  Needs `git`, `cargo`, a C compiler and `cmake`.
+
+## Install
+
+With [lazy.nvim](https://github.com/folke/lazy.nvim):
+
+```lua
+{
+  dir = '~/bowa/neowar', -- or your clone path; no build step
+  cmd = { 'Wc3Build', 'Wc3TestMap', 'Wc3NewProject', 'Wc3MapFiles' },
+  ft = { 'jass', 'zinc', 'bni', 'w3a', 'wtg' },
+  opts = {
+    bin = '/path/to/wc3', -- optional; see resolution order above
+  },
+}
+```
+
+Or manually: clone anywhere, add it to `runtimepath`, and call
+`require('neowar').setup({})` (auto-setup runs unless
+`vim.g.neowar_no_auto_setup` is set; a second `setup()` call only
+updates the configuration). See `:h neowar` and
+`lua/neowar/config.lua` for every option.
+
+Quick start:
+
+1. `:Wc3NewProjectFromMap` on a `.w3x`, or `:Wc3NewProject` in a
+   folder; point `[project] game=` at your Warcraft III folder
+   (`:Wc3ChooseGame`).
+2. Edit code and the map's files as text — binary files open decoded.
+3. `:Wc3Build`, `:Wc3TestMap` to run it. `:checkhealth neowar`
+   diagnoses binary/game setup.
+
+## Architecture
+
+```
+Neovim buffers ──filetypes──► objects.lua (BufRead/WriteCmd)
+      │                                │  Objects/Fs requests
+      ▼                                ▼
+vim.lsp client ──LSP──► lsp.lua (in-process shim, utf-16)
+                              │  Query/File/Legend (binary protocol)
+                              ▼
+                        wc3 server (Rust, one process)
+                              │  CLI for one-shot jobs
+                              ▼
+                        wc3 build/test/settings/split/asset-plan
+```
+
+The wire protocol is upstream's (`server/src/protocol.rs` ↔
+`extension/protocol.js`); `lua/neowar/protocol.lua` is its third twin —
+keep all three in step when it changes. One server process serves the
+whole session; roots are sent on `DirChanged`; the server watches the
+disk itself and pushes `File` messages (diagnostics for every project
+file, tokens for open ones).
+
+## Development
+
+```bash
+tests/run.sh [path-to-wc3] [path-to-game-folder]
+```
+
+Headless specs (protocol roundtrips; integration against a fixture
+project and, when given, a real game folder). See `AGENTS.md` before
+changing protocol/LSP/object-buffer behaviour.
+
+## License / upstream
+
+neowar is MIT (see `LICENSE`). It is not affiliated with WarRaft;
+`wc3` itself, its project format and its binary protocol are
+upstream's (CC0-1.0, https://github.com/WarRaft/wc3-rs), and the
+`wc3.bni` template under `templates/` is copied from there.
