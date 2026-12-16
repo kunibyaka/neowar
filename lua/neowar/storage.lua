@@ -22,7 +22,7 @@ local IMAGE_EXTS = {
 local SOUND_EXTS = { wav = true, mp3 = true, flac = true, ogg = true, mid = true }
 
 local FT_BY_EXT = {
-  j = 'jass', pld = 'jass', ai = 'jass', zn = 'zinc', lua = 'lua',
+  j = 'jass', pld = 'jass', ai = 'jass', vj = 'jass', zn = 'zinc', lua = 'lua',
   ['as'] = 'angelscript', bni = 'bni', slk = 'slk', wts = 'wts',
   txt2 = 'txt2', fdf = 'fdf', toc = 'wc3-toc', trg = 'trg', mdl = 'mdl',
   mdx = 'mdx',

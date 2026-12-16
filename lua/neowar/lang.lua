@@ -93,6 +93,9 @@ end
 function M.register_filetypes()
   local ext = {
     j = 'jass', pld = 'jass', ai = 'jass',
+    -- vJASS has no extension of its own upstream (it's JASS's family);
+    -- maps and toolchains still write .vj, so read it as JASS too.
+    vj = 'jass',
     zn = 'zinc',
     ['as'] = 'angelscript', angelscript = 'angelscript',
     bni = 'bni', wts = 'wts', txt2 = 'txt2', fdf = 'fdf', toc = 'wc3-toc',
