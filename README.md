@@ -31,7 +31,8 @@ Classic (1.26a) game folder:
   actions, whole-file Fix) and code lenses (Build buttons in
   `wc3.bni`, the generated-script note). Works with any completion
   engine / Trouble / Telescope setup the user already has.
-- **Languages**: JASS + vJASS-in-`.j`, Zinc, Lua, AngelScript, BNI
+- **Languages**: JASS + vJASS-in-`.j` (and `.vj`, a common toolchain
+  extension), Zinc, Lua, AngelScript, BNI
   (`wc3.bni`, game tables like `TriggerData.txt`, `X.patch.txt`),
   WTS, txt2, FDF/TOC, MDL — detected as filetypes, analyzed by the
   server under each project's `wc3.bni` settings. Minimal regex
@@ -45,7 +46,9 @@ Classic (1.26a) game folder:
   unreadable files show the error with `:Wc3Hex` as the way to the
   bytes; `.wtg`/`.wct` save paired. Files *inside* a map open the
   same way (`wc3map://…/map.w3x/war3map.w3i`) through the server's
-  map filesystem; opening a `.w3x` shows an info page.
+  map filesystem; opening a `.w3x` shows an info page, and a WC3 image
+  (`.blp`/`.dds`/`.tga`) shows its format, size and mips with the
+  picture commands (`image_page`).
 - **Commands**: `:Wc3Build [name]`, `:Wc3StopBuild`, `:Wc3TestMap` (game in a floating
   terminal; `:Wc3StopTestMap` stops it), `:Wc3ProjectInfo`/`:Wc3ProjectSettings`, `:Wc3AllSettings`
   (read-only view with defaults, following `wc3.bni` as typed),
@@ -65,7 +68,10 @@ Classic (1.26a) game folder:
   `:Wc3ObjectInfo` (rawcodes resolved to names),
   `:Wc3ObjectNew` (add a custom object),
   `:Wc3ObjectStandards` (the game's, with changed copies),
+  `:Wc3ObjectEditor` (one object's fields, edited in a side buffer),
   `:Wc3AiCondition` (an AI condition parsed: phrase and errors),
+  `:Wc3AiEditor` (the AI's sections with condition/catalog/edit menus),
+  `:Wc3AiScript` (the AI exported as its `.ai` JASS script),
   `:Wc3MergeMade`/`:Wc3MergeApply`/`:Wc3MergeDiscard` (a deprotected
   script's main/config beside the build's, and back), and
   `:Wc3BuildServer` (below).
@@ -76,7 +82,9 @@ Classic (1.26a) game folder:
   the SLK table grid (`:Wc3SlkTable`, cell edits written to the text),
   the game-files storage picker (`:Wc3Storage`, over the `wc3 model`
   backend; models open as MDL, binary forms converted, copy into the
-  project), and Extract Triggers (`:Wc3ExtractTriggers`).
+  project), Extract Triggers (`:Wc3ExtractTriggers`), the AI editor
+  (`:Wc3AiEditor` over a `.wai`'s sections) and the object field editor
+  (`:Wc3ObjectEditor`).
 - **warraft.org declarations**: hover descriptions for the game's
   natives fetched and cached (`stdpath('state')/neowar/declarations.json`,
   shared with `wc3 mcp`), version-checked hourly.

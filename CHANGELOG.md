@@ -37,6 +37,19 @@
   file changes on disk outside Neovim.
 - Command-line completion: standard kinds for `:Wc3ObjectStandards`,
   project rawcodes for `:Wc3ObjectBrowser`/`:Wc3ObjectInfo`.
+- `.vj` files read as JASS (vJASS has no extension upstream; maps and
+  toolchains use this one).
+- AI editor (`:Wc3AiEditor`): the `.wai` text form's sections as a
+  view, with condition menus over the server's `AiCondition` ops
+  (phrase/problems, parameter choices, edits, catalog, insert/replace),
+  section add/delete/move/copy/paste, field edits, and `:Wc3AiScript`
+  exporting the AI's `.ai` script.
+- Object field editor (`:Wc3ObjectEditor`): one object's `key=value`
+  fields as a side buffer, edited into the object file's text (value
+  edit, add with the server's completions, delete, rawcode rename).
+- WC3 images (`.blp`/`.dds`/`.tga`) open as an info page (format,
+  size, mips, commands) instead of binary garbage; `image_page` turns
+  it off, `:Wc3PreviewImage` still shows the picture.
 - Tests: `spec_commands.lua` for the one-shot `:Wc3*` commands, and a
   working `NEOWAR_TEST_BUILD=1` fixture (`wc3 mcp map_new` makes the
   fixture's map files; a game folder is required).

@@ -14,6 +14,9 @@ from <https://github.com/WarRaft/wc3-rs>. No other runtime deps.
 | `lua/neowar/objects.lua` | Binary-as-text buffers (`wc3obj://`, `wc3map://`, map page) via `BufReadCmd`/`BufWriteCmd` |
 | `lua/neowar/commands.lua` | All `:Wc3*` commands |
 | `lua/neowar/triggers.lua` | Trigger editor buffers (view/tree/ops/dialogs) + custom-script pieces |
+| `lua/neowar/ai.lua` | AI editor view, condition ops (view/choices/edit/catalog), `.ai` export |
+| `lua/neowar/sections.lua` | BNI-section reading shared by the AI and object editors |
+| `lua/neowar/objeditor.lua` | Object field editor buffer over an object file's text form |
 | `lua/neowar/slk.lua` | SLK table grid buffer |
 | `lua/neowar/storage.lua`, `modelbackend.lua` | Game-files picker over `wc3 model` LIST/READ |
 | `lua/neowar/extract.lua` | Extract Triggers (plan, query, write, trash) |
