@@ -119,8 +119,15 @@ local function register_commands()
   cmd('Wc3ObjectStandards', function(a) commands.object_standards(first_arg(a)) end,
     { nargs = '?', desc = "neowar: the game's standard objects (info / changed copy)",
       complete = function(a) return require('neowar.objbrowser').complete_kind(a) end })
+  cmd('Wc3ObjectEditor', function(a) commands.object_editor(nil, first_arg(a)) end,
+    { nargs = '?', desc = 'neowar: object fields of the current object file (edit)',
+      complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })
   cmd('Wc3AiCondition', function(a) commands.ai_condition(a.args ~= '' and a.args or nil) end,
     { nargs = '*', desc = "neowar: an AI condition parsed (name/phrase/errors)" })
+  cmd('Wc3AiEditor', function(a) commands.ai_editor(path_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: the AI editor (view + condition menu)' })
+  cmd('Wc3AiScript', function() commands.ai_script() end,
+    { desc = 'neowar: export a .wai as its AI script (.ai)' })
   cmd('Wc3MergeMade', function(a) commands.merge_made(first_arg(a)) end,
     { nargs = '?', complete = 'file', desc = "neowar: a script's main/config beside the build's" })
   cmd('Wc3MergeApply', function() commands.merge_apply() end,

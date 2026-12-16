@@ -557,108 +557,12 @@ end
 -- ------------------------------------------------------------ ai condition
 
 --- Rich-text segments (strings, or tables carrying more in `s`) to
---- plain text, in order.
-local function flatten_ai_text(segments, out)
-  out = out or {}
-  for _, seg in ipairs(segments or {}) do
-    if type(seg) == 'string' then
-      out[#out + 1] = seg
-    elseif type(seg) == 'table' and type(seg.s) == 'table' then
-      flatten_ai_text(seg.s, out)
-    end
-  end
-  return out
-end
-
---- The `test=` expression of the `[condition]` section at the cursor.
-local function ai_expr_at_cursor()
-  local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
-  local row = vim.api.nvim_win_get_cursor(0)[1]
-  local start = nil
-  for i = row, 1, -1 do
-    if lines[i] == '[condition]' then start = i break end
-    if lines[i]:match('^%[') then break end
-  end
-  if not start then return nil end
-  for i = start, #lines do
-    if i > start and lines[i]:match('^%[') then break end
-    local t = lines[i]:match('^test=(.*)$')
-    if t then return t end
-  end
-  return nil
-end
-
 --- `:Wc3AiCondition [expr]`: the server's parse of an AI condition
 --- (name/kind/enabled/known, its phrase, validation errors). With
 --- no argument, the `test=` of the `[condition]` at the cursor in a
---- .wai buffer.
+--- .wai buffer. The AI logic lives in `neowar.ai` (with the editor).
 function M.ai_condition(expr_arg)
-  local expr = expr_arg
-  if not expr or expr == '' then
-    local path = current_path()
-    if not path or not util.has_ext(path, 'wai') then
-      return util.notify('WC3: open a .wai file first (or name a condition).',
-        vim.log.levels.WARN)
-    end
-    expr = ai_expr_at_cursor()
-    if not expr then
-      return util.notify('WC3: no condition test at the cursor.', vim.log.levels.WARN)
-    end
-  end
-  -- The plain path, not the wc3obj URI: project resolution for the
-  -- query (its game layers' TriggerData) keys off the file's place.
-  local _, path = util.id_and_path(vim.api.nvim_buf_get_name(0))
-  local id = path ~= '' and path or current_id()
-  -- known/phrase come from the loaded project's TriggerData: wait
-  -- for the load a just-opened file may still be racing.
-  local function ask()
-    server.query(Q.AI_CONDITION, id, 0, 0, expr, nil, function(answer)
-    if not answer or not answer.text then
-      return util.error('WC3: the language server did not answer.')
-    end
-    local ok, decoded = pcall(vim.json.decode, answer.text)
-    if not ok or type(decoded) ~= 'table' then
-      return util.error('WC3: the language server did not answer.')
-    end
-    local lines = {}
-    local node = type(decoded.node) == 'table' and decoded.node or nil
-    if node then
-      lines[#lines + 1] = ('%s (kind %s, %s, %s)'):format(
-        type(node.name) == 'string' and node.name or '?',
-        tostring(node.kind),
-        node.enabled == true and 'enabled' or 'disabled',
-        node.known == true and 'known' or 'unknown')
-      if type(node.hint) == 'string' and node.hint ~= '' then
-        lines[#lines + 1] = node.hint
-      end
-      local phrase = table.concat(flatten_ai_text(node.text), '')
-      if phrase ~= '' then
-        lines[#lines + 1] = ''
-        lines[#lines + 1] = phrase
-      end
-      if type(node.blocks) == 'table' then
-        for _, b in ipairs(node.blocks) do
-          if type(b) == 'table' then
-            local text = table.concat(flatten_ai_text(b.text), '')
-            if text ~= '' then lines[#lines + 1] = text end
-          end
-        end
-      end
-    end
-    if type(decoded.errors) == 'table' and #decoded.errors > 0 then
-      if #lines > 0 then lines[#lines + 1] = '' end
-      lines[#lines + 1] = 'Errors:'
-      for _, e in ipairs(decoded.errors) do
-        if type(e) == 'table' then
-          lines[#lines + 1] = ('  line %s: %s'):format(tostring(e[1]), tostring(e[2]))
-        end
-      end
-    end
-      if #lines == 0 then lines = { '(no condition)' } end
-      util.float(lines, { title = 'WC3: AI Condition', enter = true })
-    end)
-  end
-  server.loaded(ask)
+  require('neowar.ai').condition_command(expr_arg)
 end
 
 -- ------------------------------------------------------------ merge
@@ -2214,6 +2118,7 @@ function M.object_browser(arg) require('neowar.objbrowser').open(arg) end
 function M.object_info(rawcodes) require('neowar.objbrowser').info(rawcodes) end
 function M.object_new(arg) require('neowar.objbrowser').new(arg) end
 function M.object_standards(kind) require('neowar.objbrowser').standards(kind) end
+function M.object_editor(arg, code) require('neowar.objeditor').open(arg, code) end
 
 -- Phase-2 buffer editors (delegates; implementations in their modules).
 
@@ -2223,6 +2128,8 @@ function M.storage(arg) require('neowar.storage').open(arg) end
 function M.extract_triggers(arg) require('neowar.extract').extract(arg) end
 function M.custom_piece(arg) require('neowar.triggers').open_piece_command(arg) end
 function M.convert_custom_text() require('neowar.triggers').convert_custom_command() end
+function M.ai_editor(arg) require('neowar.ai').open(arg) end
+function M.ai_script() require('neowar.ai').script() end
 
 M._views = {}
 
