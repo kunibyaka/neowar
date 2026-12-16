@@ -171,5 +171,6 @@ fi
 run_spec spec_protocol.lua
 run_spec spec_integration.lua
 run_spec spec_phase2.lua
+run_spec spec_aiobj.lua
 run_spec spec_commands.lua
 echo "all specs passed"
