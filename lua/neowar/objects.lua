@@ -25,6 +25,11 @@ local M = {}
 
 local PAIRED = { ['war3map.wtg'] = 'war3map.wct', ['war3map.wct'] = 'war3map.wtg' }
 
+-- Images opened as an info page instead of binary garbage (`image_page`).
+-- Only WC3's own formats: PNG/JPEG are general-purpose (an image plugin
+-- may own them), the commands still read every picture.
+local IMAGE_PAGE_EXTS = { blp = true, dds = true, tga = true }
+
 local function cfg()
   return require('neowar.config').get()
 end
@@ -177,8 +182,57 @@ local function read_wc3map(buf, uri)
   end
 end
 
-local function read_map_page(buf, path)
-  vim.b[buf].neowar_map_page = path
+--- An image as an info page: what `wc3 texture` reads of it, and the
+--- commands that work on it. The TUI form of the extension's image
+--- viewer (no picture can be drawn in a terminal buffer).
+local function read_image_page(buf, path)
+  vim.b[buf].neowar_image_page = path
+  local lines = { 'Warcraft III image: ' .. path, '' }
+  local bytes = util.read_file(path)
+  if bytes and ensure_server() then
+    local args = server.wait_for(function(cb) server.texture(path, bytes, cb) end)
+    if args and args[1] then
+      lines[#lines + 1] = 'error: ' .. tostring(args[1])
+      lines[#lines + 1] = ''
+    elseif args and type(args[2]) == 'table' then
+      local t = args[2]
+      lines[#lines + 1] = ('%-10s %s %s'):format('format:',
+        t.version ~= '' and t.version or '?', t.encoding ~= '' and t.encoding or '?')
+      lines[#lines + 1] = ('%-10s %d×%d, alpha %d bits'):format('size:', t.width, t.height, t.alpha_bits)
+      for i, m in ipairs(t.mips or {}) do
+        lines[#lines + 1] = ('%-10s mip %d: %d×%d%s'):format('', i - 1, m.width, m.height,
+          m.error ~= '' and (' — ' .. m.error .. ' (damaged)') or '')
+      end
+      if t.cells and #t.cells > 0 then
+        lines[#lines + 1] = ('%-10s %d pathing cells'):format('', #t.cells)
+      end
+      lines[#lines + 1] = ''
+    end
+  elseif not bytes then
+    lines[#lines + 1] = 'error: cannot read the file'
+    lines[#lines + 1] = ''
+  end
+  for _, l in ipairs({
+    'Commands:',
+    '  :Wc3PreviewImage  open it in the picture viewer',
+    '  :Wc3ImageInfo     this info in a float',
+    '  :Wc3ImageConvert  convert to BLP/PNG/JPEG/TGA',
+    '  :Wc3ImageGridCut  cut a sheet into cells',
+    '  :Wc3Hex           its bytes in a hex buffer',
+  }) do
+    lines[#lines + 1] = l
+  end
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].readonly = true
+  -- No write: a page is not the file (the bytes are :Wc3Hex's).
+  vim.bo[buf].buftype = 'nowrite'
+  vim.bo[buf].filetype = 'text'
+  vim.bo[buf].modified = false
+end
+
+local function read_map_page(buf, path)  vim.b[buf].neowar_map_page = path
   local lines = { 'Warcraft III map: ' .. path, '' }
   if ensure_server() then
     local protocol = require('neowar.protocol')
@@ -305,6 +359,17 @@ function M.register()
   if cfg().map_page then
     read_patterns[#read_patterns + 1] = '*.w3x'
     read_patterns[#read_patterns + 1] = '*.w3m'
+  end
+  if cfg().image_page then
+    local image_patterns = {}
+    for ext in pairs(IMAGE_PAGE_EXTS) do image_patterns[#image_patterns + 1] = '*.' .. ext end
+    vim.api.nvim_create_autocmd('BufReadCmd', {
+      group = group,
+      pattern = image_patterns,
+      callback = function(ev)
+        read_image_page(ev.buf, vim.api.nvim_buf_get_name(ev.buf))
+      end,
+    })
   end
   vim.api.nvim_create_autocmd('BufReadCmd', {
     group = group,

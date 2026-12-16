@@ -35,6 +35,10 @@ M.defaults = {
   --- Open a `.w3x`/`.w3m` as an info page (map name, files, commands)
   --- instead of binary garbage. `:Wc3Hex` still views the bytes.
   map_page = true,
+  --- Open a WC3 image (`.blp`, `.dds`, `.tga`) as an info page instead of
+  --- binary garbage (a terminal buffer cannot draw it). PNG/JPEG are left
+  --- to image plugins; `:Wc3PreviewImage` reads every picture either way.
+  image_page = true,
   --- WarRaft's site for the game's declarations (hover descriptions,
   --- `@pure`, post links). `false` turns the fetching off.
   warraft_url = 'https://warraft.org',
