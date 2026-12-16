@@ -20,7 +20,7 @@ M.BINARY_TEXT_EXTS = {
 --- Filetypes (== server language ids, mostly) the shim attaches to:
 --- code, BNI and the binary-as-text forms. Mirrors `LANGUAGES`.
 M.SUPPORTED = {
-  jass = true, zinc = true, lua = true, angelscript = true,
+  jass = true, vjass = true, zinc = true, lua = true, angelscript = true,
   bni = true, slk = true, wts = true, txt2 = true, fdf = true,
   ['wc3-toc'] = true, trg = true, mdl = true,
   w3a = true, w3b = true, w3d = true, w3h = true, w3q = true,
@@ -33,6 +33,10 @@ M.SUPPORTED = {
 --- Neovim filetype -> server language id. Identity except where noted.
 M.LANG_OF_FT = {
   ['wc3-toc'] = 'wc3-toc',
+  -- vJASS has no server language id of its own (it is JASS; the
+  -- dialect comes from wc3.bni). Accept the common `vjass` filetype
+  -- but send it as JASS.
+  vjass = 'jass',
 }
 
 function M.lang_of(ft)
