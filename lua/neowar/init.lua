@@ -34,8 +34,11 @@ local function register_commands()
     return a and a.fargs and a.fargs[1] or nil
   end
 
-  cmd('Wc3Build', function(a) commands.build(first_arg(a) and nil or nil, a.args ~= '' and a.args or nil) end,
-    { nargs = '?', desc = 'neowar: build the map ([name])' })
+  cmd('Wc3Build', function(a) commands.build(nil, a.args ~= '' and a.args or nil) end,
+    { nargs = '?', complete = function(lead) return require('neowar.commands').complete_build(lead) end,
+      desc = 'neowar: build the map ([name])' })
+  cmd('Wc3BuildLast', function() require('neowar.commands').build_last() end,
+    { desc = 'neowar: rebuild the last build target' })
   cmd('Wc3StopBuild', function() commands.stop_build() end,
     { desc = 'neowar: stop the running build' })
   cmd('Wc3TestMap', function(a) commands.test_map(first_arg(a)) end,
@@ -46,6 +49,8 @@ local function register_commands()
     { nargs = '?', desc = 'neowar: project settings and Test Map state' })
   cmd('Wc3ProjectSettings', function(a) commands.project_info(first_arg(a)) end,
     { nargs = '?', desc = 'neowar: project settings and Test Map state' })
+  cmd('Wc3OpenProject', function(a) require('neowar.commands').open_project(first_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: open the project wc3.bni' })
   cmd('Wc3AllSettings', function(a) commands.all_settings(first_arg(a)) end,
     { nargs = '?', desc = 'neowar: wc3.bni with every setting (read-only)' })
   cmd('Wc3ChooseGame', function(a) commands.choose_game(first_arg(a)) end,
@@ -103,6 +108,7 @@ local function register_commands()
     { desc = "neowar: check the game's declarations at warraft.org" })
   cmd('Wc3ServerLog', function() commands.server_log() end, { desc = 'neowar: the server\'s log' })
   cmd('Wc3ServerStatus', function() commands.server_status() end, { desc = 'neowar: what the server is busy with' })
+  cmd('Wc3Status', function() commands.status() end, { desc = 'neowar: plugin/server/build status' })
   cmd('Wc3RestartServer', function() commands.restart_server() end, { desc = 'neowar: restart wc3 server' })
   cmd('Wc3RootsChanged', function() commands.roots_changed() end, { desc = 'neowar: re-send the workspace roots' })
   cmd('Wc3BuildServer', function(a) commands.build_server(path_arg(a)) end,
@@ -198,6 +204,30 @@ function M.setup(user)
     end
   end
   return M
+end
+
+--- Status snapshot for statuslines/integrations.
+function M.status()
+  local srv = require('neowar.server')
+  local cmd = require('neowar.commands')
+  local busy = srv.busy() or {}
+  return {
+    server = srv.is_running(),
+    busy = busy,
+    busy_count = #busy,
+    building = cmd._building == true,
+    last_build = vim.deepcopy(cmd._last_build or {}),
+  }
+end
+
+--- Compact statusline string (empty when server is not running).
+function M.statusline()
+  local st = M.status()
+  if not st.server then return '' end
+  local parts = { 'wc3' }
+  if st.building then parts[#parts + 1] = 'build' end
+  if st.busy_count > 0 then parts[#parts + 1] = tostring(st.busy_count) .. ' busy' end
+  return '[' .. table.concat(parts, ':') .. ']'
 end
 
 M.config = require('neowar.config')

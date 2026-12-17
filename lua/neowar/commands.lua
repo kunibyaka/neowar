@@ -29,6 +29,14 @@ local function current_id()
   return (util.id_and_path(name))
 end
 
+local function manifest_text(path)
+  local buf = vim.fn.bufnr(path)
+  if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
+    return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+  end
+  return util.read_file(path) or ''
+end
+
 -- ------------------------------------------------------------ log buffer
 
 local function log_buffer(title)
@@ -73,6 +81,52 @@ end
 --- The CLI job :Wc3StopBuild can stop ({handle, stopped}), or nil.
 --- Only one streaming job runs at a time (the build/Test Map guard).
 local running_job = nil
+
+--- Parse build output into quickfix items. Best-effort: recognizes
+--- `path:line:col: ...` / `path:line: ...` and plain `error: ...`.
+local function quickfix_from_log(log, root)
+  local items = {}
+  for _, line in ipairs(vim.split(log or '', '\n', { plain = true })) do
+    if line ~= '' then
+      local file, lnum, col, text = line:match('^(.-):(%d+):(%d+):%s*(.*)$')
+      if not file then
+        file, lnum, text = line:match('^(.-):(%d+):%s*(.*)$')
+        col = '1'
+      end
+      if file and lnum and text and text ~= '' and file ~= 'error' and file ~= 'warning' then
+        local path = file
+        if path:sub(1, 1) ~= '/' and root and root ~= '' then
+          path = util.join(root, path)
+        end
+        items[#items + 1] = {
+          filename = path,
+          lnum = tonumber(lnum),
+          col = tonumber(col) or 1,
+          text = text,
+          type = line:match('warning') and 'W' or 'E',
+        }
+      elseif line:match('^error:') or line:match('^warning:') then
+        items[#items + 1] = {
+          filename = root and util.join(root, 'wc3.bni') or '',
+          lnum = 1,
+          col = 1,
+          text = line,
+          type = line:match('^warning:') and 'W' or 'E',
+        }
+      end
+    end
+  end
+  return items
+end
+
+local function set_build_quickfix(log, root, title)
+  local items = quickfix_from_log(log, root)
+  vim.fn.setqflist({}, ' ', {
+    title = title or 'WC3 Build',
+    items = items,
+  })
+  return #items
+end
 
 --- Run the CLI streaming into a log buffer. `cb(result)` at the end.
 local function run_streaming(args, opts, cb)
@@ -124,60 +178,82 @@ end
 -- ------------------------------------------------------------ build/test
 
 local building = false
+M._last_build = {} -- manifest path -> build name
+M._building = false
+
+function M.complete_build(arglead)
+  local manifest_path = project.manifest_of(nil)
+  if not manifest_path then return {} end
+  local text = manifest_text(manifest_path)
+  local out = {}
+  for _, b in ipairs(manifest.builds_of(text)) do
+    local name = b.name or ''
+    if name ~= '' and vim.startswith(name, arglead or '') then
+      out[#out + 1] = name
+    end
+  end
+  return out
+end
 
 function M.build(arg, name)
   project.pick_manifest(arg, 'Build the map of which project?', function(manifest_path)
     if not manifest_path then return end
     local root = util.dirname(manifest_path)
-    local buf = vim.fn.bufnr(manifest_path)
-    local text
-    if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
-      text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
-    else
-      text = util.read_file(manifest_path) or ''
-    end
+    local text = manifest_text(manifest_path)
     local builds = manifest.builds_of(text)
     local function run(build_name)
       if building then return util.notify('WC3: a build is running.', vim.log.levels.WARN) end
+      M._last_build[manifest_path] = build_name or ''
       project.save_files(root)
       building = true
+      M._building = true
       local args = { 'build', '--project', root }
       if build_name and build_name ~= '' then args[#args + 1] = build_name end
       run_streaming(args, { cwd = root, title = 'WC3 Build' }, function(result)
         building = false
+        M._building = false
         if result.stopped then
           return util.notify('WC3: build stopped.', vim.log.levels.WARN)
         end
         local log = table.concat({ result.out or '', result.err or '' }, '')
+        local qf = set_build_quickfix(log, root, 'WC3 Build')
         if result.code == 2 then
           local n = 0
-          -- '^' anchors at the string start only, so count line starts
-          -- by way of a leading newline instead.
           for _ in ('\n' .. log):gmatch('\nerror: ') do n = n + 1 end
-          util.error(('WC3: built, with %d error%s in its script; see the WC3 Build buffer')
-            :format(n, n == 1 and '' or 's'))
+          util.error(('WC3: built, with %d error%s in its script; %d quickfix item%s (see :copen / WC3 Build buffer)')
+            :format(n, n == 1 and '' or 's', qf, qf == 1 and '' or 's'))
         elseif result.code == 0 then
           local built = (result.out or ''):match('^[^:]+: (.+?) %(')
           util.info('WC3: built ' .. (built or root))
+          if qf == 0 then vim.fn.setqflist({}, ' ', { title = 'WC3 Build', items = {} }) end
         else
-          util.error('WC3: the build failed; see the WC3 Build buffer.')
+          util.error(('WC3: the build failed; %d quickfix item%s (see :copen / WC3 Build buffer).')
+            :format(qf, qf == 1 and '' or 's'))
         end
       end)
     end
-    if name == nil and #builds > 1 then
+    local chosen = name
+    if chosen == '' then chosen = nil end
+    if chosen == nil and #builds > 1 then
       local has_default = false
       local labels = {}
       for _, b in ipairs(builds) do
         if b.name == '' then has_default = true end
         labels[#labels + 1] = b.name ~= '' and b.name or '(default)'
       end
+      local last = M._last_build[manifest_path]
       if not has_default then
+        table.sort(labels, function(a, b)
+          if a == last then return true end
+          if b == last then return false end
+          return a < b
+        end)
         return vim.ui.select(labels, { prompt = 'Build which of ' .. root .. '?' }, function(picked)
           if picked then run(picked == '(default)' and '' or picked) end
         end)
       end
     end
-    run(name)
+    run(chosen)
   end)
 end
 
@@ -289,9 +365,11 @@ function M.test_map(arg)
         end)
       end
       building = true
+      M._building = true
       local bin = server.find_cli()
       if not bin then
         building = false
+        M._building = false
         return util.error('WC3: no wc3 CLI binary (see :Wc3BuildServer)')
       end
       -- Built and copied, not started: what starts the game, as JSON;
@@ -344,12 +422,22 @@ end
 
 -- ------------------------------------------------------------ settings
 
-local function manifest_text(path)
-  local buf = vim.fn.bufnr(path)
-  if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
-    return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+
+function M.build_last()
+  local manifest_path = project.manifest_of(nil)
+  if not manifest_path then
+    return util.notify('WC3: no project (wc3.bni) found for the current buffer.', vim.log.levels.WARN)
   end
-  return util.read_file(path) or ''
+  local name = M._last_build[manifest_path]
+  if name == '' then name = nil end
+  M.build(manifest_path, name)
+end
+
+function M.open_project(arg)
+  project.pick_manifest(arg, 'Open which project?', function(manifest_path)
+    if not manifest_path then return end
+    vim.cmd.edit(vim.fn.fnameescape(manifest_path))
+  end)
 end
 
 function M.project_info(arg)
@@ -2046,6 +2134,29 @@ function M.server_status()
   util.float(lines, { title = 'WC3: Server Status', enter = true })
 end
 
+function M.status()
+  local st = require('neowar').status()
+  local lines = {
+    'server:   ' .. tostring(st.server),
+    'building: ' .. tostring(st.building),
+    'busy:     ' .. tostring(st.busy_count),
+  }
+  local bin = server.state.bin
+  if bin then lines[#lines + 1] = 'binary:   ' .. bin.path .. ' (' .. bin.mode .. ')' end
+  local manifest_path = project.manifest_of(nil)
+  lines[#lines + 1] = 'project:  ' .. (manifest_path or '(none)')
+  if manifest_path then
+    local last = st.last_build[manifest_path]
+    lines[#lines + 1] = 'last build: ' .. ((last and last ~= '') and last or '(default/none)')
+  end
+  if st.busy_count > 0 then
+    lines[#lines + 1] = ''
+    lines[#lines + 1] = 'Busy:'
+    for _, item in ipairs(st.busy) do lines[#lines + 1] = '  - ' .. tostring(item) end
+  end
+  util.float(lines, { title = 'WC3: Status', enter = true })
+end
+
 function M.restart_server()
   require('neowar.lsp')._state.initialized = false
   server.stop()
@@ -2113,12 +2224,36 @@ function M.mcp_config()
   util.float(lines, { title = 'WC3: MCP', enter = true, filetype = 'jsonc' })
 end
 
+local function rawcode_under_cursor()
+  local word = vim.fn.expand('<cword>')
+  if type(word) == 'string' and word:match('^[%w][%w][%w][%w]$') then
+    return word
+  end
+  local line = vim.api.nvim_get_current_line()
+  local col = vim.api.nvim_win_get_cursor(0)[2] + 1
+  local around = line:sub(math.max(1, col - 8), math.min(#line, col + 8))
+  local q = around:match("'([%w][%w][%w][%w])'")
+  return q
+end
+
 -- Object browser + rawcode info (delegate; objbrowser.lua).
 function M.object_browser(arg) require('neowar.objbrowser').open(arg) end
-function M.object_info(rawcodes) require('neowar.objbrowser').info(rawcodes) end
+function M.object_info(rawcodes)
+  if not rawcodes or #rawcodes == 0 then
+    local r = rawcode_under_cursor()
+    if r then rawcodes = { r }
+    else return util.notify('WC3: give rawcode(s) or place cursor on one.') end
+  end
+  require('neowar.objbrowser').info(rawcodes)
+end
 function M.object_new(arg) require('neowar.objbrowser').new(arg) end
 function M.object_standards(kind) require('neowar.objbrowser').standards(kind) end
-function M.object_editor(arg, code) require('neowar.objeditor').open(arg, code) end
+function M.object_editor(arg, code)
+  if (not code or code == '') then
+    code = rawcode_under_cursor()
+  end
+  require('neowar.objeditor').open(arg, code)
+end
 
 -- Phase-2 buffer editors (delegates; implementations in their modules).
 

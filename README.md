@@ -49,8 +49,10 @@ Classic (1.26a) game folder:
   map filesystem; opening a `.w3x` shows an info page, and a WC3 image
   (`.blp`/`.dds`/`.tga`) shows its format, size and mips with the
   picture commands (`image_page`).
-- **Commands**: `:Wc3Build [name]`, `:Wc3StopBuild`, `:Wc3TestMap` (game in a floating
-  terminal; `:Wc3StopTestMap` stops it), `:Wc3ProjectInfo`/`:Wc3ProjectSettings`, `:Wc3AllSettings`
+- **Commands**: `:Wc3Build [name]` (build-name completion; errors go to quickfix),
+  `:Wc3BuildLast`, `:Wc3StopBuild`, `:Wc3TestMap` (game in a floating
+  terminal; `:Wc3StopTestMap` stops it), `:Wc3ProjectInfo`/`:Wc3ProjectSettings`,
+  `:Wc3OpenProject`, `:Wc3AllSettings`
   (read-only view with defaults, following `wc3.bni` as typed),
   `:Wc3ChooseGame`, `:Wc3Fix`, `:Wc3ExpandMacros`, `:Wc3ShowJass` /
   `:Wc3ShowLua` / `:Wc3ShowAngelScript` (a trigger's generated code,
@@ -62,13 +64,13 @@ Classic (1.26a) game folder:
   `:Wc3NewProject`, `:Wc3NewProjectFromMap`, `:Wc3MapInfo`,
   `:Wc3MapRestoreNames`, `:Wc3MapToFolder`, `:Wc3MapFiles`,
   `:Wc3Maps`, `:Wc3AssetPlan`, `:Wc3DeclarationsCheck`,
-  `:Wc3ServerLog`, `:Wc3ServerStatus`, `:Wc3RestartServer`,
+  `:Wc3ServerLog`, `:Wc3ServerStatus`, `:Wc3Status`, `:Wc3RestartServer`,
   `:Wc3RootsChanged`, `:Wc3Txt2Preview`, `:Wc3McpConfig`,
   `:Wc3ObjectBrowser` (pick an object, open its file at its section),
-  `:Wc3ObjectInfo` (rawcodes resolved to names),
+  `:Wc3ObjectInfo` (rawcodes resolved to names; defaults to rawcode under cursor),
   `:Wc3ObjectNew` (add a custom object),
   `:Wc3ObjectStandards` (the game's, with changed copies),
-  `:Wc3ObjectEditor` (one object's fields, edited in a side buffer),
+  `:Wc3ObjectEditor` (one object's fields, edited in a side buffer; defaults to rawcode under cursor),
   `:Wc3AiCondition` (an AI condition parsed: phrase and errors),
   `:Wc3AiEditor` (the AI's sections with condition/catalog/edit menus),
   `:Wc3AiScript` (the AI exported as its `.ai` JASS script),
