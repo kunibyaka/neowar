@@ -60,4 +60,17 @@ function M.objects()
   require('neowar.commands').object_browser(nil)
 end
 
+function M.maps_picker()
+  local all = vim.fs.find(function(name)
+    return name:match('%.w3x$') or name:match('%.w3m$')
+  end, { path = vim.uv.cwd(), type = 'file', limit = 200 })
+  if #all == 0 then
+    util.notify('WC3: no .w3x/.w3m maps found under cwd.', vim.log.levels.WARN)
+    return
+  end
+  vim.ui.select(all, { prompt = 'WC3 maps' }, function(choice)
+    if choice then vim.cmd.edit(vim.fn.fnameescape(choice)) end
+  end)
+end
+
 return M

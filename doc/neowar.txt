@@ -72,6 +72,7 @@ COMMANDS					*neowar-commands*
 :Wc3Maps				Projects/maps under the cwd
 :Wc3PickProject			Pick and open a wc3.bni project
 :Wc3PickBuild			Pick a build target and build
+:Wc3PickMap			Pick and open a .w3x/.w3m map
 :Wc3AssetPlan [file]		What publishing an asset would upload
 :Wc3Txt2Preview		Render a .txt2 to HTML in the browser
 :Wc3DeclarationsCheck		Check warraft.org declarations now
