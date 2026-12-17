@@ -2236,6 +2236,35 @@ local function rawcode_under_cursor()
   return q
 end
 
+local function current_object_section(code)
+  local buf = vim.api.nvim_get_current_buf()
+  local name = vim.api.nvim_buf_get_name(buf)
+  local _, path = util.id_and_path(name)
+  local ext = util.ext_of(path)
+  if not ext:match('^w3%w$') then return nil, 'open an object file (.w3a/.w3u/...) first' end
+  local sections = require('neowar.sections')
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local parsed = sections.parse(lines)
+  local target = code
+  if not target or target == '' then
+    local row = vim.api.nvim_win_get_cursor(0)[1]
+    for _, sec in ipairs(parsed) do
+      if #sec.header == 4 and row >= sec.start and row <= sec.stop then
+        target = sec.header
+        break
+      end
+    end
+  end
+  if not target or target == '' then return nil, 'no object section found (place cursor inside one or pass rawcode)' end
+  for _, sec in ipairs(parsed) do
+    if sec.header == target and #sec.header == 4 then
+      return { buf = buf, lines = lines, section = sec, code = target, path = path }
+    end
+  end
+  return nil, 'object [' .. target .. '] not found in this file'
+end
+
+
 -- ------------------------------------------------------------ map archive files
 
 local function current_map_path()
@@ -2368,6 +2397,43 @@ function M.object_editor(arg, code)
   end
   require('neowar.objeditor').open(arg, code)
 end
+
+function M.object_delete(code)
+  local ctx, err = current_object_section(code ~= '' and code or nil)
+  if not ctx then return util.notify('WC3: ' .. err) end
+  vim.ui.select({ 'Delete', 'Cancel' }, { prompt = 'Delete object [' .. ctx.code .. '] from ' .. util.basename(ctx.path) .. '?' }, function(choice)
+    if choice ~= 'Delete' then return end
+    local s = ctx.section
+    vim.api.nvim_buf_set_lines(ctx.buf, s.start - 1, s.stop, false, {})
+    util.info('WC3: deleted object [' .. ctx.code .. ']')
+  end)
+end
+
+function M.object_duplicate(code)
+  local ctx, err = current_object_section(code ~= '' and code or nil)
+  if not ctx then return util.notify('WC3: ' .. err) end
+  vim.ui.input({ prompt = 'Duplicate [' .. ctx.code .. '] as rawcode: ' }, function(newcode)
+    if not newcode or newcode == '' then return end
+    if not newcode:match('^[%w][%w][%w][%w]$') then
+      return util.error('WC3: rawcode must be exactly 4 chars')
+    end
+    if current_object_section(newcode) then
+      return util.error('WC3: object [' .. newcode .. '] already exists in this file')
+    end
+    local s = ctx.section
+    local chunk = {}
+    for i = s.start, s.stop do chunk[#chunk + 1] = ctx.lines[i] end
+    if #chunk == 0 then return util.error('WC3: empty object section') end
+    chunk[1] = '[' .. newcode .. ']'
+    -- keep _parent if present; insert after section
+    local insert_at = s.stop
+    local out = { '' }
+    for _, l in ipairs(chunk) do out[#out + 1] = l end
+    vim.api.nvim_buf_set_lines(ctx.buf, insert_at, insert_at, false, out)
+    util.info('WC3: duplicated [' .. ctx.code .. '] -> [' .. newcode .. ']')
+  end)
+end
+
 
 -- Phase-2 buffer editors (delegates; implementations in their modules).
 

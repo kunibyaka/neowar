@@ -85,10 +85,12 @@ COMMANDS					*neowar-commands*
 :Wc3BuildServer [dir]		Build wc3 from source into bin/
 :Wc3McpConfig			Print an .mcp.json snippet for `wc3 mcp`
 :Wc3ObjectBrowser [proj|map|raw]	Objects of the project/map (open one)
-:Wc3ObjectInfo [rawcode...]	Rawcodes resolved to names/kinds
+:Wc3ObjectInfo [rawcode...]	Rawcodes resolved (defaults to cursor)
 :Wc3ObjectNew [proj|map]		Add a custom object (rawcode + base)
 :Wc3ObjectStandards [kind]	The game's standard objects
-:Wc3ObjectEditor [rawcode]	One object's fields, edited in a side buffer
+:Wc3ObjectEditor [rawcode]	Object fields (defaults to cursor rawcode)
+:Wc3ObjectDelete [rawcode]	Delete object section in current file
+:Wc3ObjectDuplicate [rawcode]	Duplicate object section in current file
 :Wc3AiCondition [expr]		An AI condition parsed (phrase/errors)
 :Wc3AiEditor [file]		The AI editor (sections + condition menus)
 :Wc3AiScript			Export a .wai as its AI script (.ai)

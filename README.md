@@ -72,6 +72,7 @@ Classic (1.26a) game folder:
   `:Wc3ObjectNew` (add a custom object),
   `:Wc3ObjectStandards` (the game's, with changed copies),
   `:Wc3ObjectEditor` (one object's fields, edited in a side buffer; defaults to rawcode under cursor),
+  `:Wc3ObjectDelete` / `:Wc3ObjectDuplicate` (manage object sections in current object file),
   `:Wc3AiCondition` (an AI condition parsed: phrase and errors),
   `:Wc3AiEditor` (the AI's sections with condition/catalog/edit menus),
   `:Wc3AiScript` (the AI exported as its `.ai` JASS script),
@@ -161,6 +162,8 @@ Quick start:
 2. Edit code and the map's files as text — binary files open decoded.
 3. `:Wc3Build`, `:Wc3TestMap` to run it. `:checkhealth neowar`
    diagnoses binary/game setup.
+
+Statusline integration: `require('neowar').statusline()` / `require('neowar').status()`.
 
 ## Architecture
 

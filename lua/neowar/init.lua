@@ -137,6 +137,12 @@ local function register_commands()
   cmd('Wc3ObjectEditor', function(a) commands.object_editor(nil, first_arg(a)) end,
     { nargs = '?', desc = 'neowar: object fields of the current object file (edit)',
       complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })
+  cmd('Wc3ObjectDelete', function(a) commands.object_delete(a.args ~= '' and a.args or nil) end,
+    { nargs = '?', desc = 'neowar: delete object section in current object file',
+      complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })
+  cmd('Wc3ObjectDuplicate', function(a) commands.object_duplicate(a.args ~= '' and a.args or nil) end,
+    { nargs = '?', desc = 'neowar: duplicate object section in current object file',
+      complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })
   cmd('Wc3AiCondition', function(a) commands.ai_condition(a.args ~= '' and a.args or nil) end,
     { nargs = '*', desc = "neowar: an AI condition parsed (name/phrase/errors)" })
   cmd('Wc3AiEditor', function(a) commands.ai_editor(path_arg(a)) end,
