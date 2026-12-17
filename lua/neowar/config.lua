@@ -66,6 +66,8 @@ M.defaults = {
   --- move_up_alt,move_down_alt,new_after,new_before,new_variable,convert,text,help,close
   keymaps = {
     trigger_view = {},
+    objeditor = {},
+    slk = {},
   },
 }
 
@@ -78,6 +80,16 @@ end
 
 function M.get()
   return M.current
+end
+
+--- Resolve a keymap from config.keymaps[group][name].
+--- Returns nil when disabled (false), default when unset.
+function M.key(group, name, default)
+  local g = M.current.keymaps and M.current.keymaps[group]
+  local k = g and g[name]
+  if k == false then return nil end
+  if type(k) == 'string' and k ~= '' then return k end
+  return default
 end
 
 return M

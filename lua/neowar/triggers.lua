@@ -52,12 +52,7 @@ local clipboard_text = nil
 local function notify_ok(msg) util.info(msg) end
 
 local function km(group, name, default)
-  local cfg = require('neowar.config').get()
-  local g = cfg.keymaps and cfg.keymaps[group]
-  local k = g and g[name]
-  if k == false then return nil end
-  if type(k) == 'string' and k ~= '' then return k end
-  return default
+  return require('neowar.config').key(group, name, default)
 end
 
 

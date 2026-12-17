@@ -26,6 +26,11 @@ local states = {} -- view bufnr -> state
 
 local ns = vim.api.nvim_create_namespace('neowar-objfields')
 
+local function km(group, name, default)
+  return require('neowar.config').key(group, name, default)
+end
+
+
 local function ensure_server()
   if server.is_running() then return true end
   local ok, reason = server.ensure()
@@ -228,28 +233,30 @@ end
 local function bind_keys(st)
   local buf = st.buf
   local function map(lhs, fn)
+    if not lhs then return end
     vim.keymap.set({ 'n', 'x' }, lhs, function()
       if vim.api.nvim_buf_is_valid(buf) then fn() end
     end, { buffer = buf, nowait = true, silent = true })
   end
-  map('<CR>', function()
+  local edit = function()
     local f = cur_field(st)
     if f then edit_value(st, f) end
-  end)
-  map('e', function()
-    local f = cur_field(st)
-    if f then edit_value(st, f) end
-  end)
-  map('a', function() add_field(st) end)
-  map('d', function()
+  end
+  map(km('objeditor', 'edit', '<CR>'), edit)
+  map(km('objeditor', 'edit_alt', 'e'), edit)
+  map(km('objeditor', 'add', 'a'), function() add_field(st) end)
+  map(km('objeditor', 'delete', 'd'), function()
     local f = cur_field(st)
     if f then delete_field(st, f) end
   end)
-  map('r', function() rename_object(st) end)
-  map('t', function() goto_text(st) end)
-  map('g', function() refresh(st) end)
-  vim.keymap.set('n', 'q', function() close_view(st) end,
-    { buffer = buf, nowait = true, silent = true })
+  map(km('objeditor', 'rename', 'r'), function() rename_object(st) end)
+  map(km('objeditor', 'text', 't'), function() goto_text(st) end)
+  map(km('objeditor', 'refresh', 'g'), function() refresh(st) end)
+  local close = km('objeditor', 'close', 'q')
+  if close then
+    vim.keymap.set('n', close, function() close_view(st) end,
+      { buffer = buf, nowait = true, silent = true })
+  end
 end
 
 --- Open the field editor of one object of `path` (default: the current

@@ -17,6 +17,11 @@ local states = {} -- view bufnr -> state
 
 local ns = vim.api.nvim_create_namespace('neowar-slk')
 
+local function km(group, name, default)
+  return require('neowar.config').key(group, name, default)
+end
+
+
 local function col_letter(c)
   local s = ''
   while c > 0 do
@@ -199,26 +204,33 @@ end
 local function bind_keys(st)
   local buf = st.buf
   local function map(lhs, fn)
+    if not lhs then return end
     vim.keymap.set({ 'n', 'x' }, lhs, function()
       local row, col = cursor_cell(st)
       fn(row, col)
     end, { buffer = buf, nowait = true, silent = true })
   end
-  map('<CR>', function(r, c) edit_cell(st, r, c, false) end)
-  map('i', function(r, c) edit_cell(st, r, c, false) end)
-  map('e', function(r, c) edit_cell(st, r, c, false) end)
-  map('d', function(r, c) edit_cell(st, r, c, true) end)
-  vim.keymap.set('n', 't', function()
-    local win = vim.fn.bufwinid(st.src_buf)
-    if win ~= -1 then
-      vim.api.nvim_set_current_win(win)
-    else
-      vim.cmd('split')
-      vim.api.nvim_win_set_buf(0, st.src_buf)
-    end
-  end, { buffer = buf, nowait = true, silent = true })
-  vim.keymap.set('n', 'q', function() close_view(st) end,
-    { buffer = buf, nowait = true, silent = true })
+  map(km('slk', 'edit', '<CR>'), function(r, c) edit_cell(st, r, c, false) end)
+  map(km('slk', 'edit_insert', 'i'), function(r, c) edit_cell(st, r, c, false) end)
+  map(km('slk', 'edit_alt', 'e'), function(r, c) edit_cell(st, r, c, false) end)
+  map(km('slk', 'delete', 'd'), function(r, c) edit_cell(st, r, c, true) end)
+  local text = km('slk', 'text', 't')
+  if text then
+    vim.keymap.set('n', text, function()
+      local win = vim.fn.bufwinid(st.src_buf)
+      if win ~= -1 then
+        vim.api.nvim_set_current_win(win)
+      else
+        vim.cmd('split')
+        vim.api.nvim_win_set_buf(0, st.src_buf)
+      end
+    end, { buffer = buf, nowait = true, silent = true })
+  end
+  local close = km('slk', 'close', 'q')
+  if close then
+    vim.keymap.set('n', close, function() close_view(st) end,
+      { buffer = buf, nowait = true, silent = true })
+  end
   vim.api.nvim_create_autocmd('CursorMoved', {
     buffer = buf,
     callback = function() highlight_cursor(st) end,
