@@ -73,4 +73,20 @@ function M.maps_picker()
   end)
 end
 
+function M.pick()
+  local items = {
+    { label = 'Projects', fn = M.open_project },
+    { label = 'Builds', fn = M.build },
+    { label = 'Maps', fn = M.maps_picker },
+    { label = 'Objects', fn = M.objects },
+    { label = 'Map list (commands)', fn = M.maps },
+  }
+  vim.ui.select(vim.tbl_map(function(it) return it.label end, items), { prompt = 'WC3 pick' }, function(choice)
+    if not choice then return end
+    for _, it in ipairs(items) do
+      if it.label == choice then return it.fn() end
+    end
+  end)
+end
+
 return M
