@@ -52,7 +52,7 @@ Classic (1.26a) game folder:
 - **Commands**: `:Wc3Build [name]` (build-name completion; errors go to quickfix),
   `:Wc3BuildLast`, `:Wc3StopBuild`, `:Wc3TestMap` (game in a floating
   terminal; `:Wc3StopTestMap` stops it), `:Wc3TestMapLast`, `:Wc3ProjectInfo`/`:Wc3ProjectSettings`,
-  `:Wc3OpenProject`, `:Wc3AllSettings`
+  `:Wc3OpenProject`, `:Wc3ProjectRoot`, `:Wc3CdProject`, `:Wc3AllSettings`
   (read-only view with defaults, following `wc3.bni` as typed),
   `:Wc3ChooseGame`, `:Wc3Fix`, `:Wc3ExpandMacros`, `:Wc3ShowJass` /
   `:Wc3ShowLua` / `:Wc3ShowAngelScript` (a trigger's generated code,

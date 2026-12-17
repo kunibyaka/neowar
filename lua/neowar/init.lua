@@ -53,6 +53,10 @@ local function register_commands()
     { nargs = '?', desc = 'neowar: project settings and Test Map state' })
   cmd('Wc3OpenProject', function(a) require('neowar.commands').open_project(first_arg(a)) end,
     { nargs = '?', complete = 'file', desc = 'neowar: open the project wc3.bni' })
+  cmd('Wc3ProjectRoot', function(a) require('neowar.commands').project_root(first_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: show the project root' })
+  cmd('Wc3CdProject', function(a) require('neowar.commands').cd_project(first_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: cd to the project root' })
   cmd('Wc3AllSettings', function(a) commands.all_settings(first_arg(a)) end,
     { nargs = '?', desc = 'neowar: wc3.bni with every setting (read-only)' })
   cmd('Wc3ChooseGame', function(a) commands.choose_game(first_arg(a)) end,

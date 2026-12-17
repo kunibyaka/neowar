@@ -43,6 +43,8 @@ COMMANDS					*neowar-commands*
 :Wc3ProjectInfo			Project/Test Map state float
 :Wc3ProjectSettings		Alias of :Wc3ProjectInfo
 :Wc3OpenProject			Open the project's wc3.bni
+:Wc3ProjectRoot			Show the project root
+:Wc3CdProject			Cd to the project root
 :Wc3AllSettings		wc3.bni with every default (read-only)
 :Wc3ChooseGame			Choose + check + write the game folder
 :Wc3Fix				Apply the server's Fix to the file

@@ -452,6 +452,23 @@ function M.open_project(arg)
   end)
 end
 
+function M.project_root(arg)
+  project.pick_manifest(arg, 'Which project?', function(manifest_path)
+    if not manifest_path then return end
+    util.info(util.dirname(manifest_path))
+  end)
+end
+
+function M.cd_project(arg)
+  project.pick_manifest(arg, 'Cd to which project?', function(manifest_path)
+    if not manifest_path then return end
+    local root = util.dirname(manifest_path)
+    vim.cmd.cd(vim.fn.fnameescape(root))
+    util.info('WC3: cwd = ' .. root)
+  end)
+end
+
+
 function M.project_info(arg)
   project.pick_manifest(arg, "The settings of which project?", function(manifest_path)
     if not manifest_path then return end
