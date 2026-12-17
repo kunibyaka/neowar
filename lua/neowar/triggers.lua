@@ -51,6 +51,16 @@ local clipboard_text = nil
 
 local function notify_ok(msg) util.info(msg) end
 
+local function km(group, name, default)
+  local cfg = require('neowar.config').get()
+  local g = cfg.keymaps and cfg.keymaps[group]
+  local k = g and g[name]
+  if k == false then return nil end
+  if type(k) == 'string' and k ~= '' then return k end
+  return default
+end
+
+
 -- ------------------------------------------------------------ pieces math
 
 local function jass_string_value(after_eq)
@@ -1393,38 +1403,42 @@ local function bind_view_keys(st)
   if vim.b[buf].neowar_bound then return end
   vim.b[buf].neowar_bound = true
   local function map(lhs, fn)
+    if not lhs then return end
     vim.keymap.set({ 'n', 'x' }, lhs, function()
       if vim.api.nvim_buf_is_valid(buf) then fn() end
     end, { buffer = buf, nowait = true, silent = true })
   end
-  map('<CR>', function() context_action(st) end)
-  map('e', function() op_toggle(st) end)
-  map('x', function() op_delete(st) end)
-  map('y', function() op_copy(st, false) end)
-  map('Y', function() op_copy(st, true) end)
-  map('p', function() op_paste(st) end)
-  map('<M-k>', function() op_move(st, 'up') end)
-  map('<M-j>', function() op_move(st, 'down') end)
-  map('<A-Up>', function() op_move(st, 'up') end)
-  map('<A-Down>', function() op_move(st, 'down') end)
-  map('o', function() op_new_relative(st, true) end)
-  map('O', function() op_new_relative(st, false) end)
-  map('n', function()
+  map(km('trigger_view', 'context', '<CR>'), function() context_action(st) end)
+  map(km('trigger_view', 'toggle', 'e'), function() op_toggle(st) end)
+  map(km('trigger_view', 'delete', 'x'), function() op_delete(st) end)
+  map(km('trigger_view', 'copy', 'y'), function() op_copy(st, false) end)
+  map(km('trigger_view', 'cut', 'Y'), function() op_copy(st, true) end)
+  map(km('trigger_view', 'paste', 'p'), function() op_paste(st) end)
+  map(km('trigger_view', 'move_up', '<M-k>'), function() op_move(st, 'up') end)
+  map(km('trigger_view', 'move_down', '<M-j>'), function() op_move(st, 'down') end)
+  map(km('trigger_view', 'move_up_alt', '<A-Up>'), function() op_move(st, 'up') end)
+  map(km('trigger_view', 'move_down_alt', '<A-Down>'), function() op_move(st, 'down') end)
+  map(km('trigger_view', 'new_after', 'o'), function() op_new_relative(st, true) end)
+  map(km('trigger_view', 'new_before', 'O'), function() op_new_relative(st, false) end)
+  map(km('trigger_view', 'new_variable', 'n'), function()
     variable_arg_flow(st, nil, function(fields)
       run_op(st, OP.NEW_VARIABLE, 0, table.concat(fields, '\n'), {}, nil)
     end)
   end)
-  map('gc', function() convert_custom(st) end)
-  map('gt', function()
+  map(km('trigger_view', 'convert', 'gc'), function() convert_custom(st) end)
+  map(km('trigger_view', 'text', 'gt'), function()
     local row = cur_row(st)
     if row and row.node then reveal_source(st, row.node.line, false) end
   end)
-  map('?', function() help_float() end)
-  vim.keymap.set('n', 'q', function()
-    for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-      pcall(vim.api.nvim_win_close, win, true)
-    end
-  end, { buffer = buf, nowait = true, silent = true })
+  map(km('trigger_view', 'help', '?'), function() help_float() end)
+  local close = km('trigger_view', 'close', 'q')
+  if close then
+    vim.keymap.set('n', close, function()
+      for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+        pcall(vim.api.nvim_win_close, win, true)
+      end
+    end, { buffer = buf, nowait = true, silent = true })
+  end
   vim.api.nvim_create_autocmd('CursorMoved', {
     buffer = buf,
     callback = function()

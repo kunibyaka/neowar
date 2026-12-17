@@ -61,6 +61,12 @@ M.defaults = {
   build_on_external_change = false,
   --- Log level for `vim.notify` diagnostics of the plugin itself.
   log_level = vim.log.levels.WARN,
+  --- Keymaps for buffer editors. Set a key to false to disable it.
+  --- trigger_view keys: context,toggle,delete,copy,cut,paste,move_up,move_down,
+  --- move_up_alt,move_down_alt,new_after,new_before,new_variable,convert,text,help,close
+  keymaps = {
+    trigger_view = {},
+  },
 }
 
 M.current = vim.deepcopy(M.defaults)
