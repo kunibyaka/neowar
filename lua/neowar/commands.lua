@@ -2445,6 +2445,21 @@ function M.object_duplicate(code)
     util.info('WC3: duplicated [' .. ctx.code .. '] -> [' .. newcode .. ']')
   end)
 end
+function M.object_rename(code)
+  local ctx, err = current_object_section(code ~= '' and code or nil)
+  if not ctx then return util.notify('WC3: ' .. err) end
+  vim.ui.input({ prompt = 'Rename [' .. ctx.code .. '] to rawcode: ', default = ctx.code }, function(newcode)
+    if not newcode or newcode == '' or newcode == ctx.code then return end
+    if not newcode:match('^[%w][%w][%w][%w]$') then
+      return util.error('WC3: rawcode must be exactly 4 chars')
+    end
+    local other = current_object_section(newcode)
+    if other then return util.error('WC3: object [' .. newcode .. '] already exists in this file') end
+    local s = ctx.section
+    vim.api.nvim_buf_set_lines(ctx.buf, s.start - 1, s.start, false, { '[' .. newcode .. ']' })
+    util.info('WC3: renamed object [' .. ctx.code .. '] -> [' .. newcode .. ']')
+  end)
+end
 
 
 -- Phase-2 buffer editors (delegates; implementations in their modules).

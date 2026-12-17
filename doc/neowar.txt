@@ -92,6 +92,7 @@ COMMANDS					*neowar-commands*
 :Wc3ObjectEditor [rawcode]	Object fields (defaults to cursor rawcode)
 :Wc3ObjectDelete [rawcode]	Delete object section in current file
 :Wc3ObjectDuplicate [rawcode]	Duplicate object section in current file
+:Wc3ObjectRename [rawcode]	Rename object section rawcode in current file
 :Wc3AiCondition [expr]		An AI condition parsed (phrase/errors)
 :Wc3AiEditor [file]		The AI editor (sections + condition menus)
 :Wc3AiScript			Export a .wai as its AI script (.ai)

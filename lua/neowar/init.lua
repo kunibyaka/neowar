@@ -145,6 +145,10 @@ local function register_commands()
   cmd('Wc3ObjectDuplicate', function(a) commands.object_duplicate(a.args ~= '' and a.args or nil) end,
     { nargs = '?', desc = 'neowar: duplicate object section in current object file',
       complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })
+
+  cmd('Wc3ObjectRename', function(a) commands.object_rename(a.args ~= '' and a.args or nil) end,
+    { nargs = '?', desc = 'neowar: rename object section in current object file',
+      complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })
   cmd('Wc3AiCondition', function(a) commands.ai_condition(a.args ~= '' and a.args or nil) end,
     { nargs = '*', desc = "neowar: an AI condition parsed (name/phrase/errors)" })
   cmd('Wc3AiEditor', function(a) commands.ai_editor(path_arg(a)) end,
