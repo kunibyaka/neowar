@@ -166,6 +166,12 @@ local function register_commands()
       complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })
   cmd('Wc3ObjectPaste', function(a) commands.object_paste(a.args ~= '' and a.args or nil) end,
     { nargs = '?', desc = 'neowar: paste copied object section into current object file' })
+  cmd('Wc3ObjectRefs', function(a) commands.object_refs(a.args ~= '' and a.args or nil) end,
+    { nargs = '?', desc = 'neowar: find rawcode references in project (quickfix)',
+      complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })
+  cmd('Wc3ObjectRenameRefs', function(a) commands.object_rename_refs(a.fargs[1], a.fargs[2]) end,
+    { nargs = '*', desc = 'neowar: rename rawcode references in project text files',
+      complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })
   cmd('Wc3AiCondition', function(a) commands.ai_condition(a.args ~= '' and a.args or nil) end,
     { nargs = '*', desc = "neowar: an AI condition parsed (name/phrase/errors)" })
   cmd('Wc3AiEditor', function(a) commands.ai_editor(path_arg(a)) end,

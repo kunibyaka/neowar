@@ -2479,6 +2479,88 @@ function M.object_rename(code)
 end
 M._object_clipboard = nil
 
+local function project_root_for_current()
+  local p = project.manifest_of(nil)
+  if not p then return nil end
+  return util.dirname(p)
+end
+
+local function grep_rawcode(root, code)
+  local cmd = { 'rg', '--vimgrep', '--no-heading', '-S', '-g', '!*.w3x', '-g', '!*.w3m', '-g', '!*.w3n', code, root }
+  local out = vim.system(cmd, { text = true }):wait()
+  if out.code ~= 0 and out.code ~= 1 then
+    -- fallback to grep
+    local out2 = vim.system({ 'grep', '-RIn', '--exclude-dir=.git', code, root }, { text = true }):wait()
+    return out2.stdout or ''
+  end
+  return out.stdout or ''
+end
+
+function M.object_refs(code)
+  local c = (code and code ~= '') and code or rawcode_under_cursor()
+  if not c or c == '' then return util.notify('WC3: give rawcode or place cursor on one.') end
+  local root = project_root_for_current() or vim.uv.cwd()
+  local out = grep_rawcode(root, c)
+  local items = {}
+  for _, line in ipairs(vim.split(out, '\n', { plain = true })) do
+    local file, lnum, col, text = line:match('^(.-):(%d+):(%d+):(.*)$')
+    if file then
+      items[#items + 1] = { filename = file, lnum = tonumber(lnum), col = tonumber(col), text = text }
+    else
+      local f2, l2, t2 = line:match('^(.-):(%d+):(.*)$')
+      if f2 then items[#items + 1] = { filename = f2, lnum = tonumber(l2), col = 1, text = t2 } end
+    end
+  end
+  vim.fn.setqflist({}, ' ', { title = 'WC3 refs ' .. c, items = items })
+  if #items == 0 then
+    util.info('WC3: no references found for ' .. c)
+  else
+    util.info('WC3: ' .. #items .. ' reference(s) for ' .. c .. ' (quickfix)')
+    vim.cmd('copen')
+  end
+end
+
+function M.object_rename_refs(old, new)
+  local o = (old and old ~= '') and old or rawcode_under_cursor()
+  if not o or o == '' then return util.notify('WC3: give old rawcode or place cursor on one.') end
+  local n = new
+  local function do_replace(newcode)
+    if not newcode or newcode == '' or newcode == o then return end
+    if not newcode:match('^[%w][%w][%w][%w]$') then
+      return util.error('WC3: rawcode must be exactly 4 chars')
+    end
+    local root = project_root_for_current() or vim.uv.cwd()
+    local out = grep_rawcode(root, o)
+    local files = {}
+    for _, line in ipairs(vim.split(out, '\n', { plain = true })) do
+      local file = line:match('^(.-):%d+:%d+:') or line:match('^(.-):%d+:')
+      if file and file ~= '' then files[file] = true end
+    end
+    local list = vim.tbl_keys(files)
+    table.sort(list)
+    if #list == 0 then return util.info('WC3: no references found for ' .. o) end
+    vim.ui.select({ 'Replace', 'Cancel' }, { prompt = ('Replace %s -> %s in %d file(s)?'):format(o, newcode, #list) }, function(choice)
+      if choice ~= 'Replace' then return end
+      local changed = 0
+      for _, file in ipairs(list) do
+        local data = util.read_file(file)
+        if data and data:find(o, 1, true) then
+          local rep = data:gsub(vim.pesc(o), newcode)
+          if rep ~= data then
+            local ok = util.write_file(file, rep)
+            if ok then changed = changed + 1 end
+          end
+        end
+      end
+      util.info(('WC3: renamed %s -> %s in %d file(s)'):format(o, newcode, changed))
+      M.object_refs(newcode)
+    end)
+  end
+  if n and n ~= '' then return do_replace(n) end
+  vim.ui.input({ prompt = 'Rename rawcode refs ' .. o .. ' -> ', default = o }, do_replace)
+end
+
+
 function M.object_copy(code)
   local ctx, err = current_object_section(code ~= '' and code or nil)
   if not ctx then return util.notify('WC3: ' .. err) end
