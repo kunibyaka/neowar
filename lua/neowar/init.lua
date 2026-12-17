@@ -113,6 +113,10 @@ local function register_commands()
   cmd('Wc3MapImportFile', function(a) commands.map_import_file(a.args ~= '' and a.args or nil) end,
     { nargs = '?', complete = 'file', desc = 'neowar: import a local file into a map' })
   cmd('Wc3Maps', function() commands.maps() end, { desc = 'neowar: projects and maps under here' })
+  cmd('Wc3PickProject', function() require('neowar.picker').open_project() end,
+    { desc = 'neowar: pick and open a wc3.bni project' })
+  cmd('Wc3PickBuild', function() require('neowar.picker').build() end,
+    { desc = 'neowar: pick a build target and build' })
   cmd('Wc3AssetPlan', function(a) commands.asset_plan(path_arg(a)) end,
     { nargs = '?', complete = 'file', desc = 'neowar: what publishing an asset uploads' })
   cmd('Wc3DeclarationsCheck', function() commands.declarations_check() end,
@@ -255,6 +259,7 @@ M.config = require('neowar.config')
 M.lsp = require('neowar.lsp')
 M.server = require('neowar.server')
 M.commands = require('neowar.commands')
+M.picker = require('neowar.picker')
 M._attached = attached
 
 return M

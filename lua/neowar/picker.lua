@@ -1,0 +1,63 @@
+-- Small pickers over vim.ui.select (works with dressing.nvim /
+-- telescope-ui-select). No hard Telescope dependency.
+
+local project = require('neowar.project')
+local manifest = require('neowar.manifest')
+local util = require('neowar.util')
+
+local M = {}
+
+function M.projects(opts, cb)
+  opts = opts or {}
+  local all = project.manifests(opts.root or vim.uv.cwd(), 200)
+  if #all == 0 then
+    util.notify('WC3: no wc3.bni projects found.', vim.log.levels.WARN)
+    if cb then cb(nil) end
+    return
+  end
+  vim.ui.select(all, { prompt = opts.prompt or 'WC3 projects' }, function(choice)
+    if cb then cb(choice) end
+  end)
+end
+
+function M.open_project()
+  M.projects({ prompt = 'Open WC3 project' }, function(choice)
+    if choice then vim.cmd.edit(vim.fn.fnameescape(choice)) end
+  end)
+end
+
+function M.builds(opts, cb)
+  opts = opts or {}
+  project.pick_manifest(opts.manifest, 'Build which project?', function(manifest_path)
+    if not manifest_path then if cb then cb(nil) end return end
+    local text = util.read_file(manifest_path) or ''
+    local builds = manifest.builds_of(text)
+    local labels = {}
+    for _, b in ipairs(builds) do
+      labels[#labels + 1] = (b.name and b.name ~= '') and b.name or '(default)'
+    end
+    if #labels == 0 then labels = { '(default)' } end
+    vim.ui.select(labels, { prompt = 'WC3 build target' }, function(choice)
+      if not choice then if cb then cb(nil) end return end
+      if choice == '(default)' then choice = '' end
+      if cb then cb(choice, manifest_path) end
+    end)
+  end)
+end
+
+function M.build()
+  M.builds({}, function(name, manifest_path)
+    if not manifest_path then return end
+    require('neowar.commands').build(manifest_path, name)
+  end)
+end
+
+function M.maps()
+  require('neowar.commands').maps()
+end
+
+function M.objects()
+  require('neowar.commands').object_browser(nil)
+end
+
+return M
