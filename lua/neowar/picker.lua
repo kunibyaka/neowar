@@ -81,6 +81,8 @@ function M.pick()
     { label = 'Objects', fn = M.objects },
     { label = 'Map list (commands)', fn = M.maps },
   }
+  table.insert(items, { label = 'Test map', fn = function() require('neowar.commands').test_map(nil) end })
+  table.insert(items, { label = 'Test last map', fn = function() require('neowar.commands').test_map_last() end })
   vim.ui.select(vim.tbl_map(function(it) return it.label end, items), { prompt = 'WC3 pick' }, function(choice)
     if not choice then return end
     for _, it in ipairs(items) do
