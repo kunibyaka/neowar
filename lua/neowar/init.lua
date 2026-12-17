@@ -107,6 +107,9 @@ local function register_commands()
     { nargs = '?', desc = 'neowar: rename a file inside a map' })
   cmd('Wc3MapDeleteFile', function(a) commands.map_delete_file(a.args ~= '' and a.args or nil) end,
     { nargs = '?', desc = 'neowar: delete a file inside a map' })
+
+  cmd('Wc3MapImportFile', function(a) commands.map_import_file(a.args ~= '' and a.args or nil) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: import a local file into a map' })
   cmd('Wc3Maps', function() commands.maps() end, { desc = 'neowar: projects and maps under here' })
   cmd('Wc3AssetPlan', function(a) commands.asset_plan(path_arg(a)) end,
     { nargs = '?', complete = 'file', desc = 'neowar: what publishing an asset uploads' })

@@ -2321,6 +2321,35 @@ function M.map_delete_file(arg)
   end)
 end
 
+function M.map_import_file(arg)
+  local cur = current_map_path()
+  local map = cur and util.map_of(cur) or nil
+  if not map then
+    return util.notify('WC3: open a file inside a map first.')
+  end
+  local function do_import(src)
+    if not src or src == '' then return end
+    src = vim.fn.expand(src)
+    local data = util.read_file(src)
+    if data == nil then return util.error('WC3: cannot read ' .. src) end
+    local default = map .. '/' .. util.basename(src)
+    vim.ui.input({ prompt = 'Import into map as: ', default = default }, function(dest)
+      if not dest or dest == '' then return end
+      local flags = protocol.FS_FLAG.CREATE + protocol.FS_FLAG.OVERWRITE
+      fs_map(protocol.FS_OP.WRITE, dest, '', flags, data, function(ans, err)
+        if err then return util.error('WC3: ' .. tostring(err)) end
+        if ans and ans.error and ans.error ~= 0 then
+          return util.error('WC3: cannot import (fs error ' .. tostring(ans.error) .. '): ' .. dest)
+        end
+        util.info('WC3: imported ' .. util.basename(src) .. ' -> ' .. dest)
+        vim.cmd.edit(vim.fn.fnameescape(util.uri_of(dest)))
+      end)
+    end)
+  end
+  if arg and arg ~= '' then return do_import(arg) end
+  vim.ui.input({ prompt = 'Local file to import: ', completion = 'file' }, do_import)
+end
+
 -- Object browser + rawcode info (delegate; objbrowser.lua).
 function M.object_browser(arg) require('neowar.objbrowser').open(arg) end
 function M.object_info(rawcodes)

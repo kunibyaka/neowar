@@ -63,7 +63,7 @@ Classic (1.26a) game folder:
   `:Wc3RevealFolder`,
   `:Wc3NewProject`, `:Wc3NewProjectFromMap`, `:Wc3MapInfo`,
   `:Wc3MapRestoreNames`, `:Wc3MapToFolder`, `:Wc3MapFiles`,
-  `:Wc3MapNewFile`, `:Wc3MapRenameFile`, `:Wc3MapDeleteFile`,
+  `:Wc3MapNewFile`, `:Wc3MapRenameFile`, `:Wc3MapDeleteFile`, `:Wc3MapImportFile`,
   `:Wc3Maps`, `:Wc3AssetPlan`, `:Wc3DeclarationsCheck`,
   `:Wc3ServerLog`, `:Wc3ServerStatus`, `:Wc3Status`, `:Wc3RestartServer`,
   `:Wc3RootsChanged`, `:Wc3Txt2Preview`, `:Wc3McpConfig`,
