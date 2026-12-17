@@ -38,6 +38,7 @@ COMMANDS					*neowar-commands*
 :Wc3BuildLast			Rebuild the last build target
 :Wc3StopBuild			Stop the running build
 :Wc3TestMap			Build and run the map in the game
+:Wc3TestMapLast			Run the last tested map again
 :Wc3StopTestMap			Stop the running Test Map game
 :Wc3ProjectInfo			Project/Test Map state float
 :Wc3ProjectSettings		Alias of :Wc3ProjectInfo

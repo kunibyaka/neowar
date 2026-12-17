@@ -334,9 +334,12 @@ function M.stop_build()
   util.info('WC3: stopping the build...')
 end
 
+M._last_test = nil
+
 function M.test_map(arg)
   project.pick_manifest(arg, 'Test the map of which project?', function(manifest_path)
     if not manifest_path then return end
+    M._last_test = manifest_path
     local root = util.dirname(manifest_path)
     if building then return util.notify('WC3: a build is running.', vim.log.levels.WARN) end
     project.save_files(root)
@@ -432,6 +435,15 @@ function M.build_last()
   if name == '' then name = nil end
   M.build(manifest_path, name)
 end
+
+function M.test_map_last()
+  local manifest_path = M._last_test or project.manifest_of(nil)
+  if not manifest_path then
+    return util.notify('WC3: no project to test (run :Wc3TestMap once).', vim.log.levels.WARN)
+  end
+  M.test_map(manifest_path)
+end
+
 
 function M.open_project(arg)
   project.pick_manifest(arg, 'Open which project?', function(manifest_path)

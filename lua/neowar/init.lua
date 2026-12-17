@@ -43,6 +43,8 @@ local function register_commands()
     { desc = 'neowar: stop the running build' })
   cmd('Wc3TestMap', function(a) commands.test_map(first_arg(a)) end,
     { nargs = '?', desc = 'neowar: build and run the map in the game' })
+  cmd('Wc3TestMapLast', function() commands.test_map_last() end,
+    { desc = 'neowar: run the last tested map again' })
   cmd('Wc3StopTestMap', function() commands.stop_test_map() end,
     { desc = 'neowar: stop the running Test Map game' })
   cmd('Wc3ProjectInfo', function(a) commands.project_info(first_arg(a)) end,
