@@ -2460,6 +2460,51 @@ function M.object_rename(code)
     util.info('WC3: renamed object [' .. ctx.code .. '] -> [' .. newcode .. ']')
   end)
 end
+M._object_clipboard = nil
+
+function M.object_copy(code)
+  local ctx, err = current_object_section(code ~= '' and code or nil)
+  if not ctx then return util.notify('WC3: ' .. err) end
+  local s = ctx.section
+  local chunk = {}
+  for i = s.start, s.stop do chunk[#chunk + 1] = ctx.lines[i] end
+  M._object_clipboard = { code = ctx.code, lines = chunk, ext = util.ext_of(ctx.path) }
+  util.info('WC3: copied object [' .. ctx.code .. ']')
+end
+
+function M.object_paste(code)
+  local clip = M._object_clipboard
+  if not clip or not clip.lines or #clip.lines == 0 then
+    return util.notify('WC3: no copied object (use :Wc3ObjectCopy first).')
+  end
+  local buf = vim.api.nvim_get_current_buf()
+  local name = vim.api.nvim_buf_get_name(buf)
+  local _, path = util.id_and_path(name)
+  local ext = util.ext_of(path)
+  if not ext:match('^w3%w$') then
+    return util.notify('WC3: open an object file (.w3a/.w3u/...) first.')
+  end
+  local target = code
+  local function insert(newcode)
+    if not newcode:match('^[%w][%w][%w][%w]$') then
+      return util.error('WC3: rawcode must be exactly 4 chars')
+    end
+    local existing = current_object_section(newcode)
+    if existing then return util.error('WC3: object [' .. newcode .. '] already exists in this file') end
+    local lines = vim.deepcopy(clip.lines)
+    lines[1] = '[' .. newcode .. ']'
+    local out = { '' }
+    for _, l in ipairs(lines) do out[#out + 1] = l end
+    local last = vim.api.nvim_buf_line_count(buf)
+    vim.api.nvim_buf_set_lines(buf, last, last, false, out)
+    util.info('WC3: pasted object as [' .. newcode .. ']')
+  end
+  if target and target ~= '' then return insert(target) end
+  vim.ui.input({ prompt = 'Paste object as rawcode: ', default = clip.code }, function(newcode)
+    if not newcode or newcode == '' then return end
+    insert(newcode)
+  end)
+end
 
 
 -- Phase-2 buffer editors (delegates; implementations in their modules).

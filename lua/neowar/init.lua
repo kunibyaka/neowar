@@ -155,6 +155,11 @@ local function register_commands()
   cmd('Wc3ObjectRename', function(a) commands.object_rename(a.args ~= '' and a.args or nil) end,
     { nargs = '?', desc = 'neowar: rename object section in current object file',
       complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })
+  cmd('Wc3ObjectCopy', function(a) commands.object_copy(a.args ~= '' and a.args or nil) end,
+    { nargs = '?', desc = 'neowar: copy object section from current object file',
+      complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })
+  cmd('Wc3ObjectPaste', function(a) commands.object_paste(a.args ~= '' and a.args or nil) end,
+    { nargs = '?', desc = 'neowar: paste copied object section into current object file' })
   cmd('Wc3AiCondition', function(a) commands.ai_condition(a.args ~= '' and a.args or nil) end,
     { nargs = '*', desc = "neowar: an AI condition parsed (name/phrase/errors)" })
   cmd('Wc3AiEditor', function(a) commands.ai_editor(path_arg(a)) end,

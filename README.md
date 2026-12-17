@@ -72,7 +72,7 @@ Classic (1.26a) game folder:
   `:Wc3ObjectNew` (add a custom object),
   `:Wc3ObjectStandards` (the game's, with changed copies),
   `:Wc3ObjectEditor` (one object's fields, edited in a side buffer; defaults to rawcode under cursor),
-  `:Wc3ObjectDelete` / `:Wc3ObjectDuplicate` / `:Wc3ObjectRename` (manage object sections in current object file),
+  `:Wc3ObjectDelete` / `:Wc3ObjectDuplicate` / `:Wc3ObjectRename` / `:Wc3ObjectCopy` / `:Wc3ObjectPaste` (manage/copy object sections),
   `:Wc3AiCondition` (an AI condition parsed: phrase and errors),
   `:Wc3AiEditor` (the AI's sections with condition/catalog/edit menus),
   `:Wc3AiScript` (the AI exported as its `.ai` JASS script),
