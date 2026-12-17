@@ -73,12 +73,58 @@ function M.maps_picker()
   end)
 end
 
+local function collect_object_entries()
+  local manifest_path = project.manifest_of(nil)
+  if not manifest_path then return {} end
+  local text = util.read_file(manifest_path) or ''
+  local roots = manifest.get(text, 'map', 'root')
+  local out = {}
+  local seen = {}
+  local function add_from_file(path)
+    local data = util.read_file(path)
+    if not data then return end
+    local ext = util.ext_of(path)
+    if not ext:match('^w3%w$') then return end
+    for code in data:gmatch('%[([%w][%w][%w][%w])%]') do
+      local key = code .. '\0' .. path
+      if not seen[key] then
+        seen[key] = true
+        out[#out + 1] = { code = code, path = path, label = code .. '  ' .. vim.fn.fnamemodify(path, ':.') }
+      end
+    end
+  end
+  for _, root in ipairs(roots) do
+    local abs = root
+    if abs:sub(1, 1) ~= '/' then abs = util.join(util.dirname(manifest_path), abs) end
+    local files = vim.fs.find(function(name) return name:match('^war3map%.w3%w$') or name:match('%.w3%w$') end, { path = abs, type = 'file', limit = 200 })
+    for _, f in ipairs(files) do add_from_file(f) end
+  end
+  table.sort(out, function(a, b) return a.label < b.label end)
+  return out
+end
+
+function M.object_codes()
+  local entries = collect_object_entries()
+  if #entries == 0 then
+    util.notify('WC3: no object entries found in project map roots.', vim.log.levels.WARN)
+    return
+  end
+  vim.ui.select(entries, {
+    prompt = 'WC3 objects',
+    format_item = function(it) return it.label end,
+  }, function(choice)
+    if not choice then return end
+    require('neowar.objeditor').open({ path = choice.path }, choice.code)
+  end)
+end
+
 function M.pick()
   local items = {
     { label = 'Projects', fn = M.open_project },
     { label = 'Builds', fn = M.build },
     { label = 'Maps', fn = M.maps_picker },
-    { label = 'Objects', fn = M.objects },
+    { label = 'Objects (browser)', fn = M.objects },
+    { label = 'Objects (rawcodes)', fn = M.object_codes },
     { label = 'Map list (commands)', fn = M.maps },
   }
   table.insert(items, { label = 'Test map', fn = function() require('neowar.commands').test_map(nil) end })

@@ -76,6 +76,7 @@ COMMANDS					*neowar-commands*
 :Wc3PickBuild			Pick a build target and build
 :Wc3PickMap			Pick and open a .w3x/.w3m map
 :Wc3Pick				Pick project/build/map/object
+:Wc3PickObject			Pick object rawcode from project
 :Wc3AssetPlan [file]		What publishing an asset would upload
 :Wc3Txt2Preview		Render a .txt2 to HTML in the browser
 :Wc3DeclarationsCheck		Check warraft.org declarations now

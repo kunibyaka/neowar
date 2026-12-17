@@ -166,7 +166,7 @@ Quick start:
 
 Statusline integration: `require('neowar').statusline()` / `require('neowar').status()`.
 
-Pickers: `:Wc3Pick`, `:Wc3PickProject`, `:Wc3PickBuild`, `:Wc3PickMap` (vim.ui.select; also Telescope extension `neowar`).
+Pickers: `:Wc3Pick`, `:Wc3PickProject`, `:Wc3PickBuild`, `:Wc3PickMap`, `:Wc3PickObject` (vim.ui.select; also Telescope extension `neowar`: projects/maps/builds/objects).
 
 ## Architecture
 

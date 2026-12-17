@@ -125,6 +125,8 @@ local function register_commands()
     { desc = 'neowar: pick and open a map file' })
   cmd('Wc3Pick', function() require('neowar.picker').pick() end,
     { desc = 'neowar: pick a WC3 project/build/map/object' })
+  cmd('Wc3PickObject', function() require('neowar.picker').object_codes() end,
+    { desc = 'neowar: pick an object rawcode from project' })
   cmd('Wc3AssetPlan', function(a) commands.asset_plan(path_arg(a)) end,
     { nargs = '?', complete = 'file', desc = 'neowar: what publishing an asset uploads' })
   cmd('Wc3DeclarationsCheck', function() commands.declarations_check() end,

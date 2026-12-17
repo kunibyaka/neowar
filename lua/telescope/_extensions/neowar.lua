@@ -44,5 +44,8 @@ return telescope.register_extension({
     builds = function()
       require('neowar.picker').build()
     end,
+    objects = function()
+      require('neowar.picker').object_codes()
+    end,
   },
 })
