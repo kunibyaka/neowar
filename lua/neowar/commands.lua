@@ -2236,6 +2236,91 @@ local function rawcode_under_cursor()
   return q
 end
 
+-- ------------------------------------------------------------ map archive files
+
+local function current_map_path()
+  local name = vim.api.nvim_buf_get_name(0)
+  local _, path = util.id_and_path(name)
+  if name:sub(1, 9) == 'wc3map://' then
+    return path, name
+  end
+  if path ~= '' and util.in_map(path) then
+    return path, name
+  end
+  return nil, name
+end
+
+local function fs_map(op, path, to, flags, data, cb)
+  local ok, reason = server.ensure()
+  if not ok then return cb(nil, reason or 'cannot start wc3 server') end
+  server.fs(op, path, to or '', flags or 0, data or '', function(ans, err)
+    vim.schedule(function() cb(ans, err) end)
+  end)
+end
+
+function M.map_new_file(arg)
+  local base = arg
+  if not base or base == '' then
+    local cur = current_map_path()
+    if cur then base = util.dirname(cur) .. '/' else
+      return util.notify('WC3: open a map file (wc3map://) or pass a full map-inner path.')
+    end
+  end
+  vim.ui.input({ prompt = 'New map file path: ', default = base }, function(p)
+    if not p or p == '' then return end
+    local flags = protocol.FS_FLAG.CREATE
+    fs_map(protocol.FS_OP.WRITE, p, '', flags, '', function(ans, err)
+      if err then return util.error('WC3: ' .. tostring(err)) end
+      if ans and ans.error and ans.error ~= 0 then
+        return util.error('WC3: cannot create file (fs error ' .. tostring(ans.error) .. '): ' .. p)
+      end
+      vim.cmd.edit(vim.fn.fnameescape(util.uri_of(p)))
+      util.info('WC3: created ' .. p)
+    end)
+  end)
+end
+
+function M.map_rename_file(arg)
+  local cur = current_map_path()
+  local from = (arg and arg ~= '') and arg or cur
+  if not from then return util.notify('WC3: open a map file first.') end
+  vim.ui.input({ prompt = 'Rename map file to: ', default = from }, function(to)
+    if not to or to == '' or to == from then return end
+    fs_map(protocol.FS_OP.RENAME, from, to, protocol.FS_FLAG.OVERWRITE, '', function(ans, err)
+      if err then return util.error('WC3: ' .. tostring(err)) end
+      if ans and ans.error and ans.error ~= 0 then
+        return util.error('WC3: cannot rename (fs error ' .. tostring(ans.error) .. '): ' .. from)
+      end
+      local old_name = vim.api.nvim_buf_get_name(0)
+      local _, old_path = util.id_and_path(old_name)
+      if old_path == from then
+        vim.cmd.edit(vim.fn.fnameescape(util.uri_of(to)))
+        pcall(vim.cmd.bwipeout, vim.fn.fnameescape(old_name))
+      end
+      util.info('WC3: renamed to ' .. to)
+    end)
+  end)
+end
+
+function M.map_delete_file(arg)
+  local cur = current_map_path()
+  local target = (arg and arg ~= '') and arg or cur
+  if not target then return util.notify('WC3: open a map file first.') end
+  vim.ui.select({ 'Delete', 'Cancel' }, { prompt = 'Delete map file ' .. target .. '?' }, function(choice)
+    if choice ~= 'Delete' then return end
+    fs_map(protocol.FS_OP.DELETE, target, '', 0, '', function(ans, err)
+      if err then return util.error('WC3: ' .. tostring(err)) end
+      if ans and ans.error and ans.error ~= 0 then
+        return util.error('WC3: cannot delete (fs error ' .. tostring(ans.error) .. '): ' .. target)
+      end
+      local name = vim.api.nvim_buf_get_name(0)
+      local _, path = util.id_and_path(name)
+      if path == target then pcall(vim.cmd.bwipeout) end
+      util.info('WC3: deleted ' .. target)
+    end)
+  end)
+end
+
 -- Object browser + rawcode info (delegate; objbrowser.lua).
 function M.object_browser(arg) require('neowar.objbrowser').open(arg) end
 function M.object_info(rawcodes)

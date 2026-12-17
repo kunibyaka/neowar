@@ -64,6 +64,9 @@ COMMANDS					*neowar-commands*
 :Wc3MapRestoreNames[!] [map]	Restore (listfile) names (! = deep search)
 :Wc3MapToFolder [map]		Convert a map's named files to a folder
 :Wc3MapFiles [map]		List and open a map's files
+:Wc3MapNewFile [path]		Create a file inside a map
+:Wc3MapRenameFile [path]		Rename a file inside a map
+:Wc3MapDeleteFile [path]		Delete a file inside a map
 :Wc3Maps				Projects/maps under the cwd
 :Wc3AssetPlan [file]		What publishing an asset would upload
 :Wc3Txt2Preview		Render a .txt2 to HTML in the browser
