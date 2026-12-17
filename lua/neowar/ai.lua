@@ -26,6 +26,11 @@ local RACES = { [0] = 'Custom', 'Human', 'Orc', 'Undead', 'Night Elf' }
 local OP = { SET_PARAM = 6 }
 
 local ns = vim.api.nvim_create_namespace('neowar-aiview')
+
+local function km(group, name, default)
+  return require('neowar.config').key(group, name, default)
+end
+
 local states = {} -- src_id -> state
 local clipboard = nil
 
@@ -766,21 +771,22 @@ local function bind_keys(st)
   if vim.b[buf].neowar_ai_bound then return end
   vim.b[buf].neowar_ai_bound = true
   local function map(lhs, fn)
+    if not lhs then return end
     vim.keymap.set({ 'n', 'x' }, lhs, function()
       if vim.api.nvim_buf_is_valid(buf) then fn() end
     end, { buffer = buf, nowait = true, silent = true })
   end
-  map('<CR>', function()
+  map(km('ai', 'context', '<CR>'), function()
     local s = section_at(st)
     if not s then return end
     if kind_of(s.header) == 'condition' then return condition_menu(st, s) end
     field_picker(st, s)
   end)
-  map('e', function()
+  map(km('ai', 'edit', 'e'), function()
     local s = section_at(st)
     if s then field_picker(st, s) end
   end)
-  map('c', function()
+  map(km('ai', 'condition', 'c'), function()
     local s = section_at(st)
     if s and kind_of(s.header) == 'condition' then return condition_menu(st, s) end
     for _, x in ipairs(st.sections) do
@@ -788,21 +794,24 @@ local function bind_keys(st)
     end
     util.notify('WC3: no condition in this AI.', vim.log.levels.WARN)
   end)
-  map('a', function() add_section(st) end)
-  map('d', function() delete_section(st) end)
-  map('J', function() move_section(st, 'down') end)
-  map('K', function() move_section(st, 'up') end)
-  map('y', function() copy_section(st, false) end)
-  map('x', function() copy_section(st, true) end)
-  map('p', function() paste_section(st) end)
-  map('s', function() M.script(st) end)
-  map('r', function() M.refresh(st) end)
-  map('?', function() help_float() end)
-  vim.keymap.set('n', 'q', function()
-    for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-      pcall(vim.api.nvim_win_close, win, true)
-    end
-  end, { buffer = buf, nowait = true, silent = true })
+  map(km('ai', 'add', 'a'), function() add_section(st) end)
+  map(km('ai', 'delete', 'd'), function() delete_section(st) end)
+  map(km('ai', 'move_down', 'J'), function() move_section(st, 'down') end)
+  map(km('ai', 'move_up', 'K'), function() move_section(st, 'up') end)
+  map(km('ai', 'copy', 'y'), function() copy_section(st, false) end)
+  map(km('ai', 'cut', 'x'), function() copy_section(st, true) end)
+  map(km('ai', 'paste', 'p'), function() paste_section(st) end)
+  map(km('ai', 'script', 's'), function() M.script(st) end)
+  map(km('ai', 'refresh', 'r'), function() M.refresh(st) end)
+  map(km('ai', 'help', '?'), function() help_float() end)
+  local close = km('ai', 'close', 'q')
+  if close then
+    vim.keymap.set('n', close, function()
+      for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+        pcall(vim.api.nvim_win_close, win, true)
+      end
+    end, { buffer = buf, nowait = true, silent = true })
+  end
 end
 
 local function ensure_buffer_named(name, ft)

@@ -68,6 +68,7 @@ M.defaults = {
     trigger_view = {},
     objeditor = {},
     slk = {},
+    ai = {},
   },
 }
 
