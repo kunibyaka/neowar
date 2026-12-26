@@ -509,9 +509,22 @@ function M.help()
   return require('neowar.help').open()
 end
 
---- `:Wc3JassState [seconds]`: run the map's script without the game.
+--- `:Wc3JassState [seconds] [players=...] [chat=...] [spells=...]`:
+--- run the map's script without the game.
 function M.jass_state(arg)
   return require('neowar.agent').jass_state(arg)
+end
+
+--- `:Wc3JassStateDiff [previous] [options]`: compare current build's VM
+--- state with the previous saved build (or a map/script/recorded state).
+function M.jass_state_diff(arg)
+  return require('neowar.agent').jass_state_diff(arg)
+end
+
+--- `:Wc3JassStateCompare [state.json] [options]`: compare VM state with
+--- a game-recorded state (default .wc3/play/state.json).
+function M.jass_state_compare(arg)
+  return require('neowar.agent').jass_state_compare(arg)
 end
 
 --- `:Wc3GamePlay [scenario]`: play a `.scenario` in the game out of sight.

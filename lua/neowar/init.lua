@@ -61,8 +61,12 @@ local function register_commands()
     { nargs = '*', desc = 'neowar: search project text files (code, .trg, .wts, ...)' })
   cmd('Wc3Help', function() commands.help() end,
     { desc = 'neowar: contextual commands and keys for this buffer' })
-  cmd('Wc3JassState', function(a) commands.jass_state(first_arg(a)) end,
-    { nargs = '?', desc = "neowar: run the map's script without the game (wc3 tool jass_state)" })
+  cmd('Wc3JassState', function(a) commands.jass_state(a.fargs) end,
+    { nargs = '*', desc = "neowar: run the map's script without the game (wc3 tool jass_state; [seconds] [players=...] [chat=...] [spells=...])" })
+  cmd('Wc3JassStateDiff', function(a) commands.jass_state_diff(a.fargs) end,
+    { nargs = '*', complete = 'file', desc = "neowar: compare the map's script state with the last saved build (or a map/script/state)" })
+  cmd('Wc3JassStateCompare', function(a) commands.jass_state_compare(a.fargs) end,
+    { nargs = '*', complete = 'file', desc = "neowar: compare VM script state with a game-recorded state.json" })
   cmd('Wc3GamePlay', function(a) commands.game_play(a.args ~= '' and a.args or nil) end,
     { nargs = '?', complete = 'file', desc = 'neowar: play a .scenario in the game out of sight (wc3 tool game_play)' })
   cmd('Wc3TakeCodeOut', function(a) commands.take_code_out(first_arg(a)) end,

@@ -121,6 +121,94 @@ respond(0, '{"errors":["bad script"]}')
 agent.jass_state()
 check(#calls == 1 and notified('build failed: bad script'), 'jass_state: build errors reported')
 
+-- jass_state arguments: players / chat / spells parsing and passing.
+do
+  local po, ppos, perr = agent._parse_jass_args({
+    '2', 'players=0,1:computer', 'chat=1.5@0:hello;2@1:bye',
+    'spells=1@Hpal:A000:2:targetX',
+  })
+  check(not perr and #ppos == 0 and po.seconds == 2, 'jass args: seconds parsed')
+  check(po.players and po.players[1].id == 0 and po.players[2].id == 1
+    and po.players[2].computer == true, 'jass args: players parsed')
+  check(po.chat and #po.chat == 2 and po.chat[1].at == 1.5 and po.chat[1].player == 0
+    and po.chat[1].text == 'hello' and po.chat[2].text == 'bye', 'jass args: chat parsed')
+  check(po.spells and #po.spells == 1 and po.spells[1].unit == 'Hpal'
+    and po.spells[1].ability == 'A000' and po.spells[1].level == 2
+    and po.spells[1].target == 'targetX', 'jass args: spells parsed')
+  local pjson, _, je = agent._parse_jass_args({ 'players=[0,{"id":2,"name":"AI","computer":true}]' })
+  check(not je and pjson.players and pjson.players[2].name == 'AI', 'jass args: inline JSON players')
+  local _, _, bad = agent._parse_jass_args({ 'chat=nope' })
+  check(bad and bad:find('chat:', 1, true) ~= nil, 'jass args: bad chat reported')
+  calls, responses, notifications = {}, {}, {}
+  util.write_file(dir .. '/build/map.w3x', 'MAP-BYTES-1')
+  respond(0, '{"out":"' .. dir .. '/build/map.w3x","script":"war3map.j","errors":[]}')
+  respond(0, '{"objects":{"total":0,"items":[]},"world":{"total":0,"items":[]},'
+    .. '"globals":{"total":0,"items":[]},"problems":[],"pending":0}')
+  agent.jass_state({ '3', 'players=0,1:computer', 'chat=1.5@0:hello', 'spells=1@Hpal:A000:2' })
+  local sin = input_of(calls[2])
+  check(sin and sin.seconds == 3 and type(sin.players) == 'table' and sin.players[2].computer == true
+    and type(sin.chat) == 'table' and sin.chat[1].text == 'hello'
+    and type(sin.spells) == 'table' and sin.spells[1].ability == 'A000',
+    'jass_state: players/chat/spells passed to the tool')
+  local saved_state = dir .. '/.wc3/jass-state.json'
+  check(vim.uv.fs_stat(saved_state) ~= nil
+    and (util.read_file(saved_state) or ''):find('"problems"', 1, true) ~= nil,
+    'jass_state: saves .wc3/jass-state.json')
+  local prev_map = dir .. '/.wc3/jass-prev.w3x'
+  check(vim.uv.fs_stat(prev_map) ~= nil
+    and (util.read_file(prev_map) or '') == 'MAP-BYTES-1',
+    'jass_state: saves previous build map .wc3/jass-prev.w3x')
+  local prev_meta = util.read_file(dir .. '/.wc3/jass-prev.json') or ''
+  check(prev_meta:find('war3map.j', 1, true) ~= nil, 'jass_state: saves previous build metadata')
+end
+
+-- :Wc3JassStateDiff compares the current build with the saved previous map.
+do
+  calls, responses, notifications = {}, {}, {}
+  util.write_file(dir .. '/build/map.w3x', 'MAP-BYTES-2')
+  respond(0, '{"out":"' .. dir .. '/build/map.w3x","script":"war3map.j","errors":[]}')
+  respond(0, '{"same":true,"objects":[0,0],"only_here":{"total":0,"items":[]},'
+    .. '"only_there":{"total":0,"items":[]},"globals":{"total":0,"items":[]},'
+    .. '"other_calls":{"total":0,"items":[]},"world":{"total":0,"items":[]},'
+    .. '"instances":{"total":0,"items":[]},"renames":{"total":0,"items":[]}}')
+  agent.jass_state_diff()
+  local din = input_of(calls[2])
+  check(calls[1].args[2] == 'project_build' and calls[2].args[2] == 'jass_state',
+    'jass diff: builds then runs jass_state')
+  check(din and din.with == 'war3map.j' and din.with_archive == dir .. '/.wc3/jass-prev.w3x'
+    and din.with_recorded == nil, 'jass diff: passes previous map as with/with_archive')
+  check(notified('Jass State diff: identical'), 'jass diff: identical reported')
+  local dbuf = vim.fn.bufnr('wc3state://' .. dir .. '#diff')
+  check(dbuf ~= -1 and table.concat(vim.api.nvim_buf_get_lines(dbuf, 0, -1, false), '\n')
+    :find('"same": true', 1, true) ~= nil, 'jass diff: result in wc3state://#diff')
+  check(vim.uv.fs_stat(dir .. '/.wc3/jass-state-diff.json') ~= nil,
+    'jass diff: saves .wc3/jass-state-diff.json')
+  check((util.read_file(dir .. '/.wc3/jass-prev.w3x') or '') == 'MAP-BYTES-2',
+    'jass diff: updates previous build to current')
+end
+
+-- :Wc3JassStateCompare compares the VM state with game_play state.json.
+do
+  calls, responses, notifications = {}, {}, {}
+  vim.fn.mkdir(dir .. '/.wc3/play', 'p')
+  local recorded = dir .. '/.wc3/play/state.json'
+  util.write_file(recorded, '{}')
+  respond(0, '{"out":"' .. dir .. '/build/map.w3x","script":"war3map.j","errors":[]}')
+  respond(0, '{"same":false,"objects":[1,1],"only_here":{"total":0,"items":[]},'
+    .. '"only_there":{"total":0,"items":[]},"globals":{"total":1,"items":[]},'
+    .. '"other_calls":{"total":0,"items":[]},"world":{"total":0,"items":[]},'
+    .. '"instances":{"total":0,"items":[]},"renames":{"total":0,"items":[]}}')
+  agent.jass_state_compare()
+  local cin = input_of(calls[2])
+  check(cin and cin.with_recorded == recorded and cin.with == nil,
+    'jass compare: passes with_recorded and no with')
+  check(notified('Jass State compare: different'), 'jass compare: difference reported')
+  check(vim.fn.bufnr('wc3state://' .. dir .. '#compare') ~= -1,
+    'jass compare: result in wc3state://#compare')
+  check(vim.uv.fs_stat(dir .. '/.wc3/jass-state-compare.json') ~= nil,
+    'jass compare: saves .wc3/jass-state-compare.json')
+end
+
 -- :Wc3GamePlay: uses the buffer's steps, saves result.md, lists result items.
 calls, responses, notifications, select_log, select_queue = {}, {}, {}, {}, {}
 vim.cmd.edit(vim.fn.fnameescape(scenario))

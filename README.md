@@ -81,8 +81,19 @@ Classic (1.26a) game folder:
   case-insensitive very-magic by default), `--ext=j,trg` (only those
   extensions), `--no-archives`; preview with context and Enter jumps to
   file/line/column; loaded buffers searched with unsaved edits),
-  `:Wc3JassState [seconds]` (build then run the map's script on
-  wc3-run's VM without the game; JSON state in a `wc3state://` buffer),
+  `:Wc3JassState [seconds] [players=…] [chat=…] [spells=…]` (build
+  then run the map's script on wc3-run's VM without the game; JSON state
+  in a `wc3state://` buffer, saved to `.wc3/jass-state.json` and the
+  current map copy to `.wc3/jass-prev.w3x`; `players=0,1:computer`,
+  `chat=1.5@0:hello;2@1:bye`, `spells=1@Hpal:A000:2`, or inline JSON
+  arrays),
+  `:Wc3JassStateDiff [previous] [options]` (build current, compare VM
+  state with the saved previous build via `with`/`with_archive`, or a
+  given map/script/recorded `.json`; updates previous; result in
+  `wc3state://#diff` and `.wc3/jass-state-diff.json`),
+  `:Wc3JassStateCompare [state.json] [options]` (compare VM state with
+  a game-recorded state, default `.wc3/play/state.json`, via
+  `with_recorded`; result in `wc3state://#compare`),
   `:Wc3GamePlay [file]` (play a `.scenario` in the game out of sight via
   `wc3 tool game_play`: writes `.wc3/play/result.md` and offers shots,
   state and log; `.scenario` has its own syntax/filetype),

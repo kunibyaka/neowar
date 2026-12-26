@@ -92,9 +92,13 @@
 - Game logs and agent tools: `:Wc3TestMap` saves the full output to
   `.wc3/test-map.log` (build failures too); `:Wc3TestLog` opens it with
   `wclog` highlighting and quickfix source locations; `:Wc3JassState`
-  builds then shows `jass_state` JSON; `:Wc3GamePlay` runs a `.scenario`
-  through `game_play`, writing `.wc3/play/result.md` and offering its
-  shots, state and log.
+  builds then shows `jass_state` JSON (accepts `players=`, `chat=`,
+  `spells=`; saves `.wc3/jass-state.json` and previous build map);
+  `:Wc3JassStateDiff` compares the current build with the previous build
+  (or given previous path); `:Wc3JassStateCompare` compares VM state
+  with a game-recorded state (`with_recorded`); `:Wc3GamePlay` runs a
+  `.scenario` through `game_play`, writing `.wc3/play/result.md` and
+  offering its shots, state and log.
 - Tests: `spec_commands.lua` for the one-shot `:Wc3*` commands, and a
   working `NEOWAR_TEST_BUILD=1` fixture (`wc3 mcp map_new` makes the
   fixture's map files; a game folder is required).
