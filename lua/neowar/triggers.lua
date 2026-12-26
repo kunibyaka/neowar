@@ -30,6 +30,8 @@ local server = require('neowar.server')
 local protocol = require('neowar.protocol')
 local manifest = require('neowar.manifest')
 
+local pick = require('neowar.pick')
+
 local M = {}
 
 local Q = protocol.QUERY
@@ -389,7 +391,7 @@ local function pick_from_catalog(st, kind, title, cb)
       if hint and hint ~= '' then label = label .. '  — ' .. hint end
       choices[#choices + 1] = { label = label, name = name }
     end
-    vim.ui.select(choices, {
+    pick.select(choices, {
       prompt = title .. ':',
       format_item = function(it) return it.label end,
     }, function(picked)
@@ -729,7 +731,7 @@ local function set_param_flow(st, row, path)
         label = 'Preset', run = function()
           local items = {}
           for _, p in ipairs(c.presets) do items[#items + 1] = { label = p[2], value = p[1] } end
-          vim.ui.select(items, { prompt = 'Preset:', format_item = function(it) return it.label end }, function(picked)
+          pick.select(items, { prompt = 'Preset:', format_item = function(it) return it.label end }, function(picked)
             if picked then set_param('preset', picked.value) end
           end)
         end,
@@ -743,7 +745,7 @@ local function set_param_flow(st, row, path)
             local label = v[1] .. (v[3] and '[]' or '') .. ' : ' .. (v[2] or '') .. (v[4] and v[4] ~= '' and (' (' .. v[4] .. ')') or '')
             items[#items + 1] = { label = label, value = v[1], is_array = v[3] }
           end
-          vim.ui.select(items, { prompt = 'Variable:', format_item = function(it) return it.label end }, function(picked)
+          pick.select(items, { prompt = 'Variable:', format_item = function(it) return it.label end }, function(picked)
             if picked then set_param(picked.is_array and 'array' or 'variable', picked.value) end
           end)
         end,
@@ -757,7 +759,7 @@ local function set_param_flow(st, row, path)
             local label = call[3] and call[3] ~= '' and (call[3] .. ' - ' .. call[2]) or call[2]
             items[#items + 1] = { label = label, value = call[1] }
           end
-          vim.ui.select(items, { prompt = 'Function:', format_item = function(it) return it.label end }, function(picked)
+          pick.select(items, { prompt = 'Function:', format_item = function(it) return it.label end }, function(picked)
             if picked then set_param('call', picked.value) end
           end)
         end,
@@ -771,7 +773,7 @@ local function set_param_flow(st, row, path)
             items[#items + 1] = { label = o[2] .. ' [' .. o[1] .. ']', value = o[1] }
           end
           items[#items + 1] = { label = '(type an id)', value = nil }
-          vim.ui.select(items, { prompt = 'Object by name:', format_item = function(it) return it.label end }, function(picked)
+          pick.select(items, { prompt = 'Object by name:', format_item = function(it) return it.label end }, function(picked)
             if not picked then return end
             if picked.value == nil then
               return input_or_cancel({ prompt = 'Object id: ' }, function(v) set_param('value', v) end)
@@ -791,7 +793,7 @@ local function set_param_flow(st, row, path)
     if #options == 0 then
       return util.notify(('WC3: nothing of type %s to pick: open the text to write it.'):format(c.type_name or c.type or '?'), vim.log.levels.WARN)
     end
-    vim.ui.select(vim.tbl_map(function(o) return o.label end, options),
+    pick.select(vim.tbl_map(function(o) return o.label end, options),
       { prompt = ('Parameter (%s):'):format(c.type_name or c.type or '?') }, function(picked)
       for _, o in ipairs(options) do
         if o.label == picked then o.run() end
@@ -811,7 +813,7 @@ local function show_places(st, places)
     items[#items + 1] = { label = file_line(p), desc = p[3] or '', place = p }
   end
   local function loop()
-    vim.ui.select(items, {
+    pick.select(items, {
       prompt = ('Places to fix (%d):'):format(#places),
       format_item = function(it) return it.label .. (it.desc ~= '' and (' — ' .. it.desc) or '') end,
     }, function(picked)
@@ -856,19 +858,19 @@ local function variable_arg_flow(st, existing, cb)
       for _, t in ipairs(items) do
         choices[#choices + 1] = { label = t[2] or t[1], value = t[1] }
       end
-      vim.ui.select(choices, { prompt = 'Type:', format_item = function(it) return it.label end }, function(picked)
+      pick.select(choices, { prompt = 'Type:', format_item = function(it) return it.label end }, function(picked)
         if picked then ask_scope(name, picked.value) end
       end)
     end)
   end
   local function ask_scope(name, vtype)
     if st.is_wtg then return ask_array(name, vtype, 'global') end
-    vim.ui.select({ 'global', 'private', 'local' }, { prompt = 'Scope:' }, function(scope)
+    pick.select({ 'global', 'private', 'local' }, { prompt = 'Scope:' }, function(scope)
       if scope then ask_array(name, vtype, scope) end
     end)
   end
   local function ask_array(name, vtype, scope)
-    vim.ui.select({ 'No', 'Yes' }, { prompt = 'Array?' }, function(ans)
+    pick.select({ 'No', 'Yes' }, { prompt = 'Array?' }, function(ans)
       if not ans then return end
       local is_array = ans == 'Yes'
       input_or_cancel({ prompt = 'Size: ', default = tostring(existing and existing.size or 1) }, function(size)
@@ -919,7 +921,7 @@ local function change_variable_flow(st, line, arg, is_delete, done)
       end
       util.float(shown, { title = 'WC3: places that break' })
       local go = is_delete and 'Delete Anyway' or 'Change Anyway'
-      vim.ui.select({ go, 'Cancel' }, {
+      pick.select({ go, 'Cancel' }, {
         prompt = ('%s breaks %d place%s that will need fixing by hand.'):format(
           is_delete and 'Deleting the variable' or 'This change', #places, #places == 1 and '' or 's'),
       }, function(choice)
@@ -1329,7 +1331,7 @@ end
 local function convert_custom(st)
   local name = st.is_wtg and (st.map and st.map.triggers[st.picked]
     and st.map.triggers[st.picked].name) or util.basename(st.src_path):gsub('%.trg$', '')
-  vim.ui.select({ 'Convert' }, {
+  pick.select({ 'Convert' }, {
     prompt = ('Convert %s to custom text? Its events, conditions and actions become its JASS.'):format(name or 'the trigger'),
   }, function(choice)
     if choice ~= 'Convert' then return end
@@ -1524,11 +1526,11 @@ local function bind_tree_keys(st)
     local row = tree_cur(st)
     if not row then return end
     if row.type == 'trigger' then
-      vim.ui.select({ 'Delete' }, { prompt = ('Delete the trigger %s?'):format(row.name) }, function(choice)
+      pick.select({ 'Delete' }, { prompt = ('Delete the trigger %s?'):format(row.name) }, function(choice)
         if choice == 'Delete' then run_op(st, OP.DELETE_TRIGGER, 0, '', {}, nil) end
       end)
     elseif row.type == 'category' then
-      vim.ui.select({ 'Delete' }, {
+      pick.select({ 'Delete' }, {
         prompt = ('Delete the category %s%s?'):format(row.name, row.count > 0 and (' and its ' .. row.count .. ' trigger' .. (row.count == 1 and '' or 's')) or ''),
       }, function(choice)
         if choice == 'Delete' then run_op(st, OP.DELETE_CATEGORY, 0, tostring(row.index), {}, nil) end
@@ -1544,7 +1546,7 @@ local function bind_tree_keys(st)
     local labels = {}
     for _, c in ipairs(cats) do labels[#labels + 1] = c.name end
     if #labels == 0 then return end
-    vim.ui.select(labels, { prompt = 'Move trigger to category:' }, function(picked)
+    pick.select(labels, { prompt = 'Move trigger to category:' }, function(picked)
       for _, c in ipairs(cats) do
         if c.name == picked then
           run_op(st, OP.MOVE_TRIGGER, 0, ('%d\n%d\n0'):format(row.nth, c.index), {}, nil)

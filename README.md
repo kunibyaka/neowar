@@ -83,8 +83,18 @@ Classic (1.26a) game folder:
   `:Wc3RefactorMove`/`:Wc3RefactorExtractFunction`/
   `:Wc3RefactorExtractLocal`/`:Wc3RefactorInline` (JASS refactorings,
   also as LSP code actions; block closers are inserted on Enter,
-  configurable with `close_blocks = false`), and
+  configurable with `close_blocks = false`),
+  `:Wc3Transitions [name] [jass|zinc]` (screen transitions: pick one,
+  set time/parameters, insert the generated script),
+  `:Wc3GameCheck`, `:Wc3AngelScript`, `:Wc3CheckWE`, `:Wc3Assets`,
+  `:Wc3AssetAdd`, `:Wc3McpInstall`, `:Wc3Tool` (the newer `wc3` CLI
+  modes: game folders, AngelScript, World Editor checks, WarRaft assets,
+  MCP install and one-shot MCP tools), and
   `:Wc3BuildServer` (below).
+- **Pickers**: Telescope when it is on the runtimepath (fuzzy search,
+  previews, the user's mappings), falling back to `vim.ui.select`
+  (dressing.nvim or another handler) when it isn't; `:Telescope neowar`
+  exposes projects, maps, builds and objects too.
 - **Buffer editors (phase 2)**: the trigger editor as buffers
   (`:Wc3TriggerView` — tree + trigger view over `TRIGGER_VIEW/EDIT/
   CHOICES/CATALOG`, toggle/move/copy/paste/new/params/variables/

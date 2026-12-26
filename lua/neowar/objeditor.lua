@@ -13,6 +13,8 @@ local server = require('neowar.server')
 local protocol = require('neowar.protocol')
 local sections = require('neowar.sections')
 
+local pick = require('neowar.pick')
+
 local M = {}
 
 local Q = protocol.QUERY
@@ -182,7 +184,7 @@ local function add_field(st)
             set(v)
           end)
         else
-          vim.ui.select(values, { prompt = key .. ' =' }, function(v)
+          pick.select(values, { prompt = key .. ' =' }, function(v)
             if v ~= nil then set(v) end
           end)
         end
@@ -339,7 +341,7 @@ function M.open(arg, code)
           (r and r.name) or (sections.field(s, '_parent') or {}).value or '(unnamed)',
           (r and r.kind) or kind)
       end
-      vim.ui.select(items, { prompt = 'WC3 ' .. kind .. ' objects — edit:' }, function(picked)
+      pick.select(items, { prompt = 'WC3 ' .. kind .. ' objects — edit:' }, function(picked)
         if not picked then return end
         for i, s in ipairs(objects) do
           if items[i] == picked then return open_for(s) end

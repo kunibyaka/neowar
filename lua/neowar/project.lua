@@ -7,6 +7,8 @@
 local util = require('neowar.util')
 local manifest = require('neowar.manifest')
 
+local pick = require('neowar.pick')
+
 local M = {}
 
 M.MANIFEST = 'wc3.bni'
@@ -54,7 +56,7 @@ function M.pick_manifest(arg, prompt, cb)
     return cb(nil)
   end
   if #all == 1 then return cb(all[1]) end
-  vim.ui.select(all, { prompt = prompt or 'Which project?' }, function(picked)
+  pick.select(all, { prompt = prompt or 'Which project?' }, function(picked)
     cb(picked)
   end)
 end
@@ -191,7 +193,7 @@ function M.choose_game(manifest_path, cb)
         -- missing wc3-run), which must not block recording the folder.
         if err or not test or not test.game then
           local why = (test and test.error) or err or 'not a Warcraft III folder'
-          vim.ui.select({ 'Choose Another…', 'Cancel' }, { prompt = 'WC3: ' .. why }, function(choice)
+          pick.select({ 'Choose Another…', 'Cancel' }, { prompt = 'WC3: ' .. why }, function(choice)
             if choice == 'Choose Another…' then ask() else cb(false) end
           end)
           return

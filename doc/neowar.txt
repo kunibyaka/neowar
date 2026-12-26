@@ -29,7 +29,8 @@ The plugin also auto-setups when sourced unless
 `map_page`, `image_page`, `warraft_url`, `query_timeout_ms`, `rename_warn_in_maps`,
 `image_command`, `build_dir`, `build_on_save`,
 `build_on_external_change`, `close_blocks` (default true), `log_level`,
-`keymaps`. See `neowar.config`.
+`keymaps`. See `neowar.config`. Pickers open in Telescope when it is
+installed, else in `vim.ui.select`'s handler.
 
 ==============================================================================
 COMMANDS					*neowar-commands*
@@ -114,6 +115,14 @@ COMMANDS					*neowar-commands*
 :Wc3RefactorExtractFunction	Extract selected lines to a function
 :Wc3RefactorExtractLocal	Extract a selected expression to a local
 :Wc3RefactorInline		Inline a JASS local, call or function
+:Wc3Transitions [name] [lang]	Pick a screen transition; insert its script
+:Wc3GameCheck [folder...]	Check game folders (wc3 game)
+:Wc3AngelScript [map|folder]	A map's own AngelScript (wc3 angelscript)
+:Wc3CheckWE [opts] [maps...]	Compare with World Editor's save (wc3 check-we)
+:Wc3Assets [project]		Download the project's assets (wc3 assets)
+:Wc3AssetAdd [address]		Add a WarRaft asset (wc3 asset-add)
+:Wc3McpInstall [--user] [projects]	Install wc3 and .mcp.json (wc3 install)
+:Wc3Tool [name] [json]		Run an MCP tool (wc3 tool)
 
 Not in neowar (no TUI form): the World Editor / model viewer /
 console / UI-editor webviews, the DAP debugger, background removal,

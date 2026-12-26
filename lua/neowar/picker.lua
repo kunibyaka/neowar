@@ -1,9 +1,11 @@
--- Small pickers over vim.ui.select (works with dressing.nvim /
--- telescope-ui-select). No hard Telescope dependency.
+-- The plugin's top-level pickers (`:Wc3PickProject`, ...), over
+-- `neowar.pick` (Telescope when installed, else `vim.ui.select`).
 
 local project = require('neowar.project')
 local manifest = require('neowar.manifest')
 local util = require('neowar.util')
+
+local pick = require('neowar.pick')
 
 local M = {}
 
@@ -15,7 +17,7 @@ function M.projects(opts, cb)
     if cb then cb(nil) end
     return
   end
-  vim.ui.select(all, { prompt = opts.prompt or 'WC3 projects' }, function(choice)
+  pick.select(all, { prompt = opts.prompt or 'WC3 projects' }, function(choice)
     if cb then cb(choice) end
   end)
 end
@@ -37,7 +39,7 @@ function M.builds(opts, cb)
       labels[#labels + 1] = (b.name and b.name ~= '') and b.name or '(default)'
     end
     if #labels == 0 then labels = { '(default)' } end
-    vim.ui.select(labels, { prompt = 'WC3 build target' }, function(choice)
+    pick.select(labels, { prompt = 'WC3 build target' }, function(choice)
       if not choice then if cb then cb(nil) end return end
       if choice == '(default)' then choice = '' end
       if cb then cb(choice, manifest_path) end
@@ -68,7 +70,7 @@ function M.maps_picker()
     util.notify('WC3: no .w3x/.w3m maps found under cwd.', vim.log.levels.WARN)
     return
   end
-  vim.ui.select(all, { prompt = 'WC3 maps' }, function(choice)
+  pick.select(all, { prompt = 'WC3 maps' }, function(choice)
     if choice then vim.cmd.edit(vim.fn.fnameescape(choice)) end
   end)
 end
@@ -109,7 +111,7 @@ function M.object_codes()
     util.notify('WC3: no object entries found in project map roots.', vim.log.levels.WARN)
     return
   end
-  vim.ui.select(entries, {
+  pick.select(entries, {
     prompt = 'WC3 objects',
     format_item = function(it) return it.label end,
   }, function(choice)
@@ -129,7 +131,7 @@ function M.pick()
   }
   table.insert(items, { label = 'Test map', fn = function() require('neowar.commands').test_map(nil) end })
   table.insert(items, { label = 'Test last map', fn = function() require('neowar.commands').test_map_last() end })
-  vim.ui.select(vim.tbl_map(function(it) return it.label end, items), { prompt = 'WC3 pick' }, function(choice)
+  pick.select(vim.tbl_map(function(it) return it.label end, items), { prompt = 'WC3 pick' }, function(choice)
     if not choice then return end
     for _, it in ipairs(items) do
       if it.label == choice then return it.fn() end

@@ -17,6 +17,8 @@ local protocol = require('neowar.protocol')
 local project = require('neowar.project')
 local manifest = require('neowar.manifest')
 
+local pick = require('neowar.pick')
+
 local M = {}
 
 local OBJECT_EXTS = {
@@ -222,7 +224,7 @@ local function show(id, entries)
       items[i] = label .. '  — ' .. e.source
       targets[i] = e
     end
-    vim.ui.select(items, { prompt = 'WC3 Objects — open:' }, function(picked)
+    pick.select(items, { prompt = 'WC3 Objects — open:' }, function(picked)
       if not picked then return end
       local target = nil
       for i, item in ipairs(items) do
@@ -450,7 +452,7 @@ function M.new(arg)
       items[#items + 1] = label
       by_label[label] = t
     end
-    vim.ui.select(items, { prompt = 'Add the object to:' }, function(picked)
+    pick.select(items, { prompt = 'Add the object to:' }, function(picked)
       if picked and by_label[picked] then ask_code_base(by_label[picked], resolve_id) end
     end)
   end
@@ -607,7 +609,7 @@ function M.standards(kind_arg)
               (r and r.name) or '(unnamed)', (r and r.kind) or kind)
             targets[i] = code
           end
-          vim.ui.select(items, { prompt = 'WC3 ' .. kind .. ' objects (standard) — open:' },
+          pick.select(items, { prompt = 'WC3 ' .. kind .. ' objects (standard) — open:' },
             function(picked)
               if not picked then return end
               local code, r = nil, nil
@@ -618,7 +620,7 @@ function M.standards(kind_arg)
                 end
               end
               if not code then return end
-              vim.ui.select({ 'Info', 'Create changed copy', 'Cancel' },
+              pick.select({ 'Info', 'Create changed copy', 'Cancel' },
                 { prompt = code .. ' —' }, function(action)
                   if action == 'Create changed copy' then
                     M._create_changed_copy(manifest_path, kind, code)
@@ -645,7 +647,7 @@ function M.standards(kind_arg)
     return util.notify('WC3: unknown kind ' .. kind
       .. ' (unit, ability, item, upgrade, doodad, destructable)', vim.log.levels.WARN)
   end
-  vim.ui.select(STANDARD_ORDER,
+  pick.select(STANDARD_ORDER,
     { prompt = 'Standard objects of which kind:' }, function(picked)
       if picked then with_kind(picked) end
     end)

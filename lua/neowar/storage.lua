@@ -13,6 +13,8 @@ local server = require('neowar.server')
 local backend = require('neowar.modelbackend')
 local project = require('neowar.project')
 
+local pick = require('neowar.pick')
+
 local M = {}
 
 local IMAGE_EXTS = {
@@ -139,7 +141,7 @@ end
 function M.open(arg)
   project.pick_manifest(arg, "The game's files of which project?", function(manifest_path)
     if not manifest_path then return end
-    vim.ui.select({ "The project's graphics", 'SD', 'HD' }, { prompt = 'Graphics:' }, function(choice)
+    pick.select({ "The project's graphics", 'SD', 'HD' }, { prompt = 'Graphics:' }, function(choice)
       if not choice then return end
       local graphics = choice == 'SD' and 'sd' or choice == 'HD' and 'hd' or ''
       backend.list(manifest_path, graphics, function(names, err)
@@ -164,9 +166,9 @@ function M.open(arg)
               util.notify(('WC3: %d files match; refine the filter'):format(#items), vim.log.levels.WARN)
               return filter_and_pick()
             end
-            vim.ui.select(items, { prompt = ('Game files (%d):'):format(#items) }, function(picked)
+            pick.select(items, { prompt = ('Game files (%d):'):format(#items) }, function(picked)
               if not picked then return filter_and_pick() end
-              vim.ui.select({ 'Open', 'Copy into the project', 'Back' }, { prompt = picked .. ':' }, function(action)
+              pick.select({ 'Open', 'Copy into the project', 'Back' }, { prompt = picked .. ':' }, function(action)
                 if action == 'Open' then
                   M.open_file(manifest_path, graphics, picked, 'open')
                 elseif action == 'Copy into the project' then

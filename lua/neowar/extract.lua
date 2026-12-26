@@ -12,6 +12,8 @@ local protocol = require('neowar.protocol')
 local manifest = require('neowar.manifest')
 local project = require('neowar.project')
 
+local pick = require('neowar.pick')
+
 local M = {}
 
 --- The folder a sources mask starts at (its part before the first
@@ -182,7 +184,7 @@ function M.extract(arg)
 
   local choices = { 'Convert to JASS', 'Extract as .trg files' }
   if not plan.why then choices[#choices + 1] = 'Cancel' end
-  vim.ui.select(choices, { prompt = 'Extract Triggers:' }, function(choice)
+  pick.select(choices, { prompt = 'Extract Triggers:' }, function(choice)
     if not choice or choice == 'Cancel' then return end
     if plan.why then return util.notify('WC3: ' .. plan.why, vim.log.levels.WARN) end
     local as_jass = choice == 'Convert to JASS'

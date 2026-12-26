@@ -274,6 +274,52 @@ function M.apply_edits_to_buffer(buf, edits)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, M.apply_range_edits(lines, edits))
 end
 
+--- JSON value (as `vim.json.decode` gives it: nulls are `vim.NIL`) laid
+--- out with two spaces a level. `nil` is null. Returns lines.
+function M.pretty_json(value)
+  local out = {}
+  local function emit(v, level)
+    local pad = string.rep('  ', level)
+    if v == nil or v == vim.NIL then
+      out[#out + 1] = 'null'
+    elseif type(v) == 'string' then
+      out[#out + 1] = vim.json.encode(v)
+    elseif type(v) == 'number' or type(v) == 'boolean' then
+      out[#out + 1] = tostring(v)
+    elseif type(v) == 'table' then
+      local n = #v
+      if n > 0 then
+        out[#out + 1] = '['
+        for i = 1, n do
+          if i > 1 then out[#out + 1] = ',' end
+          out[#out + 1] = '\n' .. pad .. '  '
+          emit(v[i], level + 1)
+        end
+        out[#out + 1] = '\n' .. pad .. ']'
+      else
+        local keys = {}
+        for k in pairs(v) do keys[#keys + 1] = k end
+        if #keys == 0 then
+          out[#out + 1] = '{}'
+          return
+        end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        out[#out + 1] = '{'
+        for i, k in ipairs(keys) do
+          if i > 1 then out[#out + 1] = ',' end
+          out[#out + 1] = '\n' .. pad .. '  ' .. vim.json.encode(tostring(k)) .. ': '
+          emit(v[k], level + 1)
+        end
+        out[#out + 1] = '\n' .. pad .. '}'
+      end
+    else
+      out[#out + 1] = vim.json.encode(tostring(v))
+    end
+  end
+  emit(value, 0)
+  return vim.split(table.concat(out), '\n', { plain = true })
+end
+
 --- Apply range edits to a file on disk (no buffer). True, or nil+error.
 function M.apply_edits_to_file(path, edits)
   if not edits or #edits == 0 then return true end

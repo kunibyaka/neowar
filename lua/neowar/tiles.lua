@@ -7,6 +7,8 @@
 local server = require('neowar.server')
 local util = require('neowar.util')
 
+local pick = require('neowar.pick')
+
 local M = {}
 
 local KEEP = 'Keep in tiles.bni'
@@ -34,7 +36,7 @@ function M.lost(msg)
     local prompt = ("%s: the map's Terrain.slk is gone. Tiles whose pathing "
       .. "differed from the game's: %d (walking, flying, building; 1 forbids): "
       .. "%s. Keep it in tiles.bni?"):format(util.basename(root), #tiles, M.summary(tiles))
-    vim.ui.select({ KEEP, USE_GAME }, { prompt = prompt }, function(choice)
+    pick.select({ KEEP, USE_GAME }, { prompt = prompt }, function(choice)
       if choice ~= KEEP then return end
       if not server.is_running() then
         return util.error("WC3: the server isn't running, tiles.bni isn't written.")

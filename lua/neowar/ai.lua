@@ -16,6 +16,8 @@ local server = require('neowar.server')
 local protocol = require('neowar.protocol')
 local sections = require('neowar.sections')
 
+local pick = require('neowar.pick')
+
 local M = {}
 
 local Q = protocol.QUERY
@@ -367,7 +369,7 @@ local function field_picker(st, s)
   if #s.fields > 0 then
     items[#items + 1] = '- delete a field'
     actions[#actions + 1] = function()
-      vim.ui.select(vim.tbl_map(function(f) return f.key .. ' = ' .. short(f.value, 60) end, s.fields),
+      pick.select(vim.tbl_map(function(f) return f.key .. ' = ' .. short(f.value, 60) end, s.fields),
         { prompt = 'Delete field:' }, function(picked)
           if not picked then return end
           for _, f in ipairs(s.fields) do
@@ -378,7 +380,7 @@ local function field_picker(st, s)
         end)
     end
   end
-  vim.ui.select(items, { prompt = ('%s %d fields:'):format(s.header, s.index) }, function(picked)
+  pick.select(items, { prompt = ('%s %d fields:'):format(s.header, s.index) }, function(picked)
     for i, item in ipairs(items) do
       if item == picked then return actions[i]() end
     end
@@ -427,7 +429,7 @@ local function choices_flow(st, s, test, path)
       options[#options + 1] = { label = 'Preset', run = function()
         local items = {}
         for _, p in ipairs(c.presets) do items[#items + 1] = { label = p[2], value = p[1] } end
-        vim.ui.select(items, { prompt = 'Preset:', format_item = function(it) return it.label end },
+        pick.select(items, { prompt = 'Preset:', format_item = function(it) return it.label end },
           function(picked) if picked then set_param('preset', picked.value) end end)
       end }
     end
@@ -437,7 +439,7 @@ local function choices_flow(st, s, test, path)
         for _, v in ipairs(c.variables) do
           items[#items + 1] = { label = v[1] .. (v[3] and '[]' or '') .. ' : ' .. (v[2] or ''), value = v[1] }
         end
-        vim.ui.select(items, { prompt = 'Variable:', format_item = function(it) return it.label end },
+        pick.select(items, { prompt = 'Variable:', format_item = function(it) return it.label end },
           function(picked) if picked then set_param('variable', picked.value) end end)
       end }
     end
@@ -447,7 +449,7 @@ local function choices_flow(st, s, test, path)
         for _, call in ipairs(c.calls) do
           items[#items + 1] = { label = call[3] and call[3] ~= '' and (call[3] .. ' - ' .. call[2]) or call[2], value = call[1] }
         end
-        vim.ui.select(items, { prompt = 'Function:', format_item = function(it) return it.label end },
+        pick.select(items, { prompt = 'Function:', format_item = function(it) return it.label end },
           function(picked) if picked then set_param('call', picked.value) end end)
       end }
     end
@@ -463,7 +465,7 @@ local function choices_flow(st, s, test, path)
       return util.notify(('WC3: nothing of type %s to pick: edit the text.'):format(
         c.type_name or c.type or '?'), vim.log.levels.WARN)
     end
-    vim.ui.select(vim.tbl_map(function(o) return o.label end, options),
+    pick.select(vim.tbl_map(function(o) return o.label end, options),
       { prompt = ('Parameter (%s):'):format(c.type_name or c.type or '?') }, function(picked)
         for _, o in ipairs(options) do
           if o.label == picked then o.run() end
@@ -485,7 +487,7 @@ local function catalog_flow(st, s, replace)
       if hint and hint ~= '' then label = label .. '  — ' .. hint end
       choices[#choices + 1] = { label = label, name = name }
     end
-    vim.ui.select(choices, { prompt = replace and 'Replace the condition with:' or 'Insert a condition:',
+    pick.select(choices, { prompt = replace and 'Replace the condition with:' or 'Insert a condition:',
       format_item = function(it) return it.label end }, function(picked)
       if not picked then return end
       local call = picked.name .. '()'
@@ -508,7 +510,7 @@ local function condition_menu(st, s)
     'Replace from catalog',
     'Copy test',
   }
-  vim.ui.select(items, { prompt = ('condition %d: %s'):format(s.index, short(test, 40)) },
+  pick.select(items, { prompt = ('condition %d: %s'):format(s.index, short(test, 40)) },
     function(picked)
       if picked == items[1] then
         ask(0, st.src_id, test, '', function(decoded)
@@ -640,7 +642,7 @@ end
 local function add_section(st)
   local kinds = vim.tbl_keys(TEMPLATES)
   table.sort(kinds)
-  vim.ui.select(kinds, { prompt = 'Add a section:' }, function(kind)
+  pick.select(kinds, { prompt = 'Add a section:' }, function(kind)
     if not kind then return end
     local lines = source_lines(st)
     local list = parse(lines)
@@ -657,7 +659,7 @@ local function delete_section(st)
   if not s then return end
   local kind = kind_of(s.header)
   local deleted_index = tonumber((field(s, 'index') or {}).value or '') or s.index
-  vim.ui.select({ 'Delete', 'Cancel' }, { prompt = ('Delete %s?'):format(summary(s)) }, function(picked)
+  pick.select({ 'Delete', 'Cancel' }, { prompt = ('Delete %s?'):format(summary(s)) }, function(picked)
     if picked ~= 'Delete' then return end
     set_source_lines(st, s.start - 1, s.finish, {})
     if kind == 'condition' then

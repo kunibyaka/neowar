@@ -10,6 +10,8 @@ local protocol = require('neowar.protocol')
 local project = require('neowar.project')
 local manifest = require('neowar.manifest')
 
+local pick = require('neowar.pick')
+
 local M = {}
 
 local Q = protocol.QUERY
@@ -248,7 +250,7 @@ function M.build(arg, name)
           if b == last then return false end
           return a < b
         end)
-        return vim.ui.select(labels, { prompt = 'Build which of ' .. root .. '?' }, function(picked)
+        return pick.select(labels, { prompt = 'Build which of ' .. root .. '?' }, function(picked)
           if picked then run(picked == '(default)' and '' or picked) end
         end)
       end
@@ -348,7 +350,7 @@ function M.test_map(arg)
       if err then return util.error('WC3: ' .. err) end
       local status = settings.test or {}
       if not status.game then
-        return vim.ui.select({ 'Choose Folder…' }, {
+        return pick.select({ 'Choose Folder…' }, {
           prompt = 'WC3: Test Map needs the Warcraft III folder: 1.26a (War3.exe, Game.dll) or Reforged.',
         }, function(choice)
           if choice then
@@ -359,7 +361,7 @@ function M.test_map(arg)
         end)
       end
       if status.error then
-        return vim.ui.select({ 'Choose Another Folder…', 'Cancel' }, {
+        return pick.select({ 'Choose Another Folder…', 'Cancel' }, {
           prompt = 'WC3: Test Map: ' .. status.error,
         }, function(choice)
           if choice == 'Choose Another Folder…' then
@@ -826,7 +828,7 @@ local function merge_move(manifest_path, src_path, cb)
   end
   local what = folder and ('Move it to ' .. rel .. '?')
     or ('Move it to ' .. rel .. ' and add sources=' .. dir .. ' under [code] in wc3.bni?')
-  vim.ui.select({ 'Move and Merge', 'Cancel' }, {
+  pick.select({ 'Move and Merge', 'Cancel' }, {
     prompt = util.basename(src_path)
       .. " is the map's own script: a build keeps it as it is, so there's nothing to merge it with. "
       .. what,
@@ -1140,7 +1142,7 @@ function M.split()
     for kind, n in pairs(counts) do
       parts[#parts + 1] = kind:sub(-2) == '.j' and kind or (kind .. ': ' .. n)
     end
-    vim.ui.select({ 'Split', 'Cancel' }, {
+    pick.select({ 'Split', 'Cancel' }, {
       prompt = ('Split %s into %d files in %s/? (%s; %d functions; same-named files there are replaced; the file is removed)')
         :format(util.basename(path), #files, util.basename(to), table.concat(parts, ', '), functions),
     }, function(choice)
@@ -1184,7 +1186,7 @@ function M.image_convert(args)
   local to = args.format and args.format ~= '' and args.format or nil
   local files = args.files and #args.files > 0 and args.files or nil
   if not to then
-    return vim.ui.select({ 'blp', 'png', 'jpg', 'tga' }, { prompt = 'Convert images to:' }, function(picked)
+    return pick.select({ 'blp', 'png', 'jpg', 'tga' }, { prompt = 'Convert images to:' }, function(picked)
       if picked then M.image_convert({ format = picked, files = files }) end
     end)
   end
@@ -1545,7 +1547,7 @@ function M.grid_cut(files_arg, given)
     end
     if not any_existing then return run_with(grid, format, true) end
     local result = nil
-    vim.ui.select({ 'Write Over', 'Cancel' }, {
+    pick.select({ 'Write Over', 'Cancel' }, {
       prompt = 'Cell folders have files already. Cells of the same names are written over; the others kept.',
     }, function(picked)
       if picked == 'Write Over' then result = run_with(grid, format, true) end
@@ -1565,10 +1567,10 @@ function M.grid_cut(files_arg, given)
   end
   items[#items + 1] = { label = 'Type One…', grid = 'type' }
   local title = #files == 1 and util.basename(files[1]) or (#files .. ' sheets')
-  vim.ui.select(items, { prompt = 'Cut ' .. title .. ' into cells' }, function(picked)
+  pick.select(items, { prompt = 'Cut ' .. title .. ' into cells' }, function(picked)
     if not picked then return end
     local function ask_format(grid)
-      vim.ui.select({ 'png', 'blp', 'tga' }, { prompt = "The cells' format" }, function(fmt)
+      pick.select({ 'png', 'blp', 'tga' }, { prompt = "The cells' format" }, function(fmt)
         if fmt then proceed(grid, fmt) end
       end)
     end
@@ -1856,7 +1858,7 @@ local function ask_game(cb)
   for _, g in ipairs(known) do items[#items + 1] = '📁 ' .. g end
   items[#items + 1] = '📂 Choose the Game\'s Folder…'
   items[#items + 1] = 'Later (game= in wc3.bni, when you have it)'
-  vim.ui.select(items, { prompt = "The game the project is for (its files are under the map's)" }, function(picked)
+  pick.select(items, { prompt = "The game the project is for (its files are under the map's)" }, function(picked)
     if not picked then return cb(nil, true) end
     if picked:sub(1, 4) == 'Later' then return cb(nil, false) end
     if picked:find('Choose the Game', 1, true) then
@@ -2068,7 +2070,7 @@ function M.map_to_folder(arg)
     local lines = { 'Converting ' .. map .. ' into ' .. folder .. ':', plan_text, '',
       '(The original map file is left untouched.)' }
     util.float(lines, { title = 'WC3: Convert to folder', enter = false })
-    vim.ui.select({ 'Convert (overwrite)', 'Cancel' }, { prompt = 'Convert the map to a folder?' }, function(choice)
+    pick.select({ 'Convert (overwrite)', 'Cancel' }, { prompt = 'Convert the map to a folder?' }, function(choice)
       if choice == 'Convert (overwrite)' then confirm() end
     end)
   else
@@ -2097,7 +2099,7 @@ function M.map_files(arg)
   walk(map)
   if #found == 0 then return util.notify('WC3: no files listed in ' .. map) end
   table.sort(found)
-  vim.ui.select(found, { prompt = util.basename(map) .. ' — open:' }, function(picked)
+  pick.select(found, { prompt = util.basename(map) .. ' — open:' }, function(picked)
     if picked then
       vim.cmd.edit('wc3map://' .. picked)
     end
@@ -2113,7 +2115,7 @@ function M.maps()
   local maps = vim.fn.globpath(cwd, '**/*.{w3x,w3m}', false, true)
   for _, m in ipairs(maps) do found[#found + 1] = m end
   if #found == 0 then return util.notify('WC3: no wc3.bni projects or maps under ' .. cwd) end
-  vim.ui.select(found, { prompt = 'WC3 Maps/Projects:' }, function(picked)
+  pick.select(found, { prompt = 'WC3 Maps/Projects:' }, function(picked)
     if not picked then return end
     vim.cmd.edit(vim.fn.fnameescape(picked))
   end)
@@ -2364,7 +2366,7 @@ function M.map_delete_file(arg)
   local cur = current_map_path()
   local target = (arg and arg ~= '') and arg or cur
   if not target then return util.notify('WC3: open a map file first.') end
-  vim.ui.select({ 'Delete', 'Cancel' }, { prompt = 'Delete map file ' .. target .. '?' }, function(choice)
+  pick.select({ 'Delete', 'Cancel' }, { prompt = 'Delete map file ' .. target .. '?' }, function(choice)
     if choice ~= 'Delete' then return end
     fs_map(protocol.FS_OP.DELETE, target, '', 0, '', function(ans, err)
       if err then return util.error('WC3: ' .. tostring(err)) end
@@ -2430,7 +2432,7 @@ end
 function M.object_delete(code)
   local ctx, err = current_object_section(code ~= '' and code or nil)
   if not ctx then return util.notify('WC3: ' .. err) end
-  vim.ui.select({ 'Delete', 'Cancel' }, { prompt = 'Delete object [' .. ctx.code .. '] from ' .. util.basename(ctx.path) .. '?' }, function(choice)
+  pick.select({ 'Delete', 'Cancel' }, { prompt = 'Delete object [' .. ctx.code .. '] from ' .. util.basename(ctx.path) .. '?' }, function(choice)
     if choice ~= 'Delete' then return end
     local s = ctx.section
     vim.api.nvim_buf_set_lines(ctx.buf, s.start - 1, s.stop, false, {})
@@ -2539,7 +2541,7 @@ function M.object_rename_refs(old, new)
     local list = vim.tbl_keys(files)
     table.sort(list)
     if #list == 0 then return util.info('WC3: no references found for ' .. o) end
-    vim.ui.select({ 'Replace', 'Cancel' }, { prompt = ('Replace %s -> %s in %d file(s)?'):format(o, newcode, #list) }, function(choice)
+    pick.select({ 'Replace', 'Cancel' }, { prompt = ('Replace %s -> %s in %d file(s)?'):format(o, newcode, #list) }, function(choice)
       if choice ~= 'Replace' then return end
       local changed = 0
       for _, file in ipairs(list) do
@@ -2623,6 +2625,17 @@ function M.refactor_move(opts) require('neowar.refactor').move_to_file(opts) end
 function M.refactor_extract_function(opts) require('neowar.refactor').extract_function(opts) end
 function M.refactor_extract_local(opts) require('neowar.refactor').extract_local(opts) end
 function M.refactor_inline(opts) require('neowar.refactor').inline(opts) end
+
+-- Screen transitions and the CLI-only modes (implementations in their modules).
+
+function M.transitions(opts) require('neowar.transitions').open(opts) end
+function M.game_check(args) require('neowar.cli').game_check(args) end
+function M.angelscript(arg) require('neowar.cli').angelscript(arg) end
+function M.check_we(args) require('neowar.cli').check_we(args) end
+function M.assets(arg) require('neowar.cli').assets(arg) end
+function M.asset_add(args) require('neowar.cli').asset_add(args) end
+function M.mcp_install(args) require('neowar.cli').mcp_install(args) end
+function M.tool(args) require('neowar.cli').tool(args) end
 
 M._views = {}
 

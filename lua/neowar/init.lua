@@ -212,6 +212,23 @@ local function register_commands()
   cmd('Wc3RefactorInline', function()
     commands.refactor_inline()
   end, { desc = 'neowar: inline a JASS local, call or function' })
+  cmd('Wc3Transitions', function(a)
+    commands.transitions({ name = a.fargs[1], language = a.fargs[2] })
+  end, { nargs = '*', desc = 'neowar: pick a screen transition and insert its script' })
+  cmd('Wc3GameCheck', function(a) commands.game_check(a.fargs) end,
+    { nargs = '*', complete = 'file', desc = "neowar: check folders as the game's (wc3 game)" })
+  cmd('Wc3AngelScript', function(a) commands.angelscript(first_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = "neowar: a map's own AngelScript (wc3 angelscript)" })
+  cmd('Wc3CheckWE', function(a) commands.check_we(a.fargs) end,
+    { nargs = '*', complete = 'file', desc = "neowar: our tools against World Editor's save (wc3 check-we)" })
+  cmd('Wc3Assets', function(a) commands.assets(first_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = "neowar: download the project's assets.bni files (wc3 assets)" })
+  cmd('Wc3AssetAdd', function(a) commands.asset_add(a.fargs) end,
+    { nargs = '*', desc = "neowar: add a WarRaft asset to the project's map (wc3 asset-add)" })
+  cmd('Wc3McpInstall', function(a) commands.mcp_install(a.fargs) end,
+    { nargs = '*', complete = 'file', desc = 'neowar: install wc3 and write .mcp.json (wc3 install)' })
+  cmd('Wc3Tool', function(a) commands.tool(a.fargs) end,
+    { nargs = '*', desc = "neowar: run one of wc3 mcp's tools (wc3 tool)" })
 end
 
 local done = false

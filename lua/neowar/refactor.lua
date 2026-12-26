@@ -12,6 +12,8 @@ local protocol = require('neowar.protocol')
 local server = require('neowar.server')
 local util = require('neowar.util')
 
+local pick = require('neowar.pick')
+
 local M = {}
 
 local Q = protocol.QUERY
@@ -276,7 +278,7 @@ function M.move_to_file(opts)
   end
   items[#items + 1] = { label = 'New file…', new = true }
   items[#items + 1] = { label = 'Choose a file…', choose = true }
-  vim.ui.select(items, {
+  pick.select(items, {
     prompt = "Move '" .. name .. "' to File",
     format_item = function(it) return it.label end,
   }, function(choice)

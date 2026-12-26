@@ -23,6 +23,8 @@ local util = require('neowar.util')
 local lang = require('neowar.lang')
 local manifest = require('neowar.manifest')
 
+local pick = require('neowar.pick')
+
 local M = {}
 
 local Q = protocol.QUERY
@@ -642,7 +644,7 @@ H['textDocument/rename'] = function(params, cb)
       if inside > 0 then
         local names = {}
         for _, n in pairs(maps) do names[#names + 1] = n end
-        vim.ui.select(
+        pick.select(
           { 'Rename (rewrites the map)', 'Rename outside maps', 'Cancel' },
           { prompt = ('Renaming changes %d of %d places inside %s'):format(
             inside, #locations, table.concat(names, ', ')) },
