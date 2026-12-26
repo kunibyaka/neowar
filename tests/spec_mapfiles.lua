@@ -113,6 +113,17 @@ if imported then
   check(table.concat(lines, '\n'):find('IMPORTED CONTENT', 1, true) ~= nil,
     'import: content written into the map')
 end
+-- Text file contents are previewed; binary files say so.
+select_log = {}
+select_queue = {}
+commands.map_files({ path = map })
+local prev_opts = select_log[#select_log] and select_log[#select_log].opts
+local text_prev = prev_opts and table.concat(prev_opts.preview(map .. '/imported.txt') or {}, '\n') or ''
+check(text_prev:find('IMPORTED CONTENT', 1, true) ~= nil,
+  'preview: text file contents shown')
+local bin_prev = prev_opts and table.concat(prev_opts.preview(map .. '/war3map.w3i') or {}, '\n') or ''
+check(bin_prev:find('binary file:', 1, true) ~= nil or bin_prev:find('in ', 1, true) ~= nil,
+  'preview: binary file reported')
 vim.cmd('bwipeout!')
 
 -- Rename war3map.w3i inside the map.

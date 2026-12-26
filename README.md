@@ -96,7 +96,8 @@ Classic (1.26a) game folder:
   `:Wc3NewProject`, `:Wc3NewProjectFromMap`, `:Wc3MapInfo`,
   `:Wc3MapRestoreNames`, `:Wc3MapToFolder`, `:Wc3MapFiles` (map files
   picker with actions: New file…, Import file…, Rename file…, Delete
-  file…, plus Enter to open a map file),
+  file…, plus Enter to open and a preview of text files' contents;
+  binary files show their size),
   `:Wc3MapNewFile`, `:Wc3MapRenameFile`, `:Wc3MapDeleteFile`, `:Wc3MapImportFile`,
   `:Wc3Maps`, `:Wc3PickProject`, `:Wc3PickBuild`, `:Wc3Pick` (a picker over
   every `:Wc3*` command with its description), `:Wc3PickMap`, `:Wc3PickObject`,

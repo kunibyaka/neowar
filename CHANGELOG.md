@@ -58,7 +58,8 @@
   map's `war3map.wtg` triggers/variables and opens the picked trigger in
   `:Wc3TriggerView`; `:Wc3TakeCodeOut` runs `wct_extract` with a toggle
   picker over the custom script/custom-text triggers.
-- `:Wc3MapFiles` has in-picker actions New file…, Import file…,
+- `:Wc3MapFiles` previews text map files' contents (binary files report
+  their size), and has in-picker actions New file…, Import file…,
   Rename file… and Delete file… (plus Enter opens a file); actions
   refresh the picker or open the new/imported file.
 - `:Wc3ToggleBuildOnSave` / `:Wc3ToggleWatch` toggle `build_on_save` and

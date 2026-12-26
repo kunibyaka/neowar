@@ -2229,6 +2229,57 @@ function M.map_files(arg)
     [RENAME] = 'Pick a map file and rename it inside the map.',
     [DELETE] = 'Pick a map file and delete it from the map.',
   }
+  local preview_cache = {}
+  local function looks_text(data)
+    if data:find('\0', 1, true) then return false end
+    local head = data:sub(1, 4096)
+    local bad = 0
+    for i = 1, #head do
+      local b = head:byte(i)
+      if (b < 32 and b ~= 9 and b ~= 10 and b ~= 13) or b == 127 then bad = bad + 1 end
+    end
+    return bad <= math.max(2, #head * 0.02)
+  end
+  local function file_preview(path)
+    if preview_cache[path] then return preview_cache[path] end
+    local lines = { 'in ' .. map, 'file: ' .. path, '' }
+    local uri = 'wc3map://' .. path
+    local buf = vim.fn.bufnr(uri)
+    local content = nil
+    local binary_size = nil
+    if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
+      content = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    else
+      local ans, err = fs_sync(protocol.FS_OP.READ, path, '', 0, '')
+      if not ans or ans.error then
+        lines[#lines + 1] = '(cannot read: ' .. tostring(
+          ans and ans.error_message ~= '' and ans.error_message or ans and ans.error or err or '?') .. ')'
+        preview_cache[path] = lines
+        return lines
+      end
+      local data = ans.data or ''
+      if not looks_text(data) then
+        binary_size = #data
+      else
+        content = vim.split(data:gsub('\r\n', '\n'), '\n', { plain = true })
+        if content[#content] == '' then content[#content] = nil end
+      end
+    end
+    if binary_size then
+      lines[#lines + 1] = ('binary file: %d bytes'):format(binary_size)
+      lines[#lines + 1] = 'Enter: open (known binary formats show their text form)'
+    elseif not content or #content == 0 then
+      lines[#lines + 1] = '(empty file)'
+    else
+      local cap = 300
+      for i = 1, math.min(#content, cap) do lines[#lines + 1] = content[i] end
+      if #content > cap then
+        lines[#lines + 1] = ('… (%d more lines)'):format(#content - cap)
+      end
+    end
+    preview_cache[path] = lines
+    return lines
+  end
   local function fail(prefix, ans, err)
     util.error('WC3: ' .. prefix .. ': ' .. tostring(fs_reason(ans, err)))
   end
@@ -2332,7 +2383,7 @@ function M.map_files(arg)
       if action_desc[picked] then
         return { picked, '', action_desc[picked], 'in ' .. map }
       end
-      return { 'in ' .. map, 'file: ' .. picked, '', 'Enter: open in a wc3map:// buffer' }
+      return file_preview(picked)
     end,
     preview_title = 'Map file',
   }, function(picked)
