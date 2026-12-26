@@ -146,6 +146,10 @@ local function register_commands()
     { nargs = '?', complete = 'file', desc = 'neowar: convert a map to a folder project' })
   cmd('Wc3MapFiles', function(a) commands.map_files(path_arg(a)) end,
     { nargs = '?', complete = 'file', desc = 'neowar: list and open a map\'s files' })
+  cmd('Wc3Units', function(a) commands.units(a.fargs) end,
+    { nargs = '*', desc = 'neowar: placed units picker (war3mapUnits.doo; filters/query)' })
+  cmd('Wc3Doodads', function(a) commands.doodads(a.fargs) end,
+    { nargs = '*', desc = 'neowar: placed doodads picker (war3map.doo; filters/query)' })
   cmd('Wc3MapNewFile', function(a) commands.map_new_file(a.args ~= '' and a.args or nil) end,
     { nargs = '?', desc = 'neowar: create a new file inside a map' })
   cmd('Wc3MapRenameFile', function(a) commands.map_rename_file(a.args ~= '' and a.args or nil) end,

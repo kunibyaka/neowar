@@ -128,6 +128,11 @@ Classic (1.26a) game folder:
   picker with actions: New file…, Import file…, Rename file…, Delete
   file…, plus Enter to open and a preview of text files' contents;
   binary files show their size),
+  `:Wc3Units [--id=..] [--player=N] [--rect=l,b,r,t] [--limit=N] [--map=..] [query]`
+  and `:Wc3Doodads [options] [query]` (what the map places via
+  `wc3 tool doo_list`: name from the game's files, id, owner/position,
+  detail preview; Enter opens the decoded `war3mapUnits.doo` /
+  `war3map.doo` at that section),
   `:Wc3MapNewFile`, `:Wc3MapRenameFile`, `:Wc3MapDeleteFile`, `:Wc3MapImportFile`,
   `:Wc3Maps`, `:Wc3PickProject`, `:Wc3PickBuild`, `:Wc3Pick` (a picker over
   every `:Wc3*` command with its description), `:Wc3PickMap`, `:Wc3PickObject`,

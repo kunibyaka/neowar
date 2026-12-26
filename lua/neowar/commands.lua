@@ -2789,6 +2789,10 @@ function M.map_import_file(arg)
   vim.ui.input({ prompt = 'Local file to import: ', completion = 'file' }, do_import)
 end
 
+-- Placed things pickers (delegate; placement.lua).
+function M.units(args) return require('neowar.placement').units(args) end
+function M.doodads(args) return require('neowar.placement').doodads(args) end
+
 -- Object browser + rawcode info (delegate; objbrowser.lua).
 function M.object_browser(arg) require('neowar.objbrowser').open(arg) end
 function M.object_diff(args) return require('neowar.objtools').diff(args) end

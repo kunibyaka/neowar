@@ -95,6 +95,11 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- Placed things pickers: `:Wc3Units` and `:Wc3Doodads` list a map's
+  units/start locations and doodads via `doo_list` (game names, owner,
+  position, hp/flags preview; `--id=`, `--player=`, `--rect=`,
+  `--limit=`, `--map=` and a text query) and open the decoded
+  `war3mapUnits.doo` / `war3map.doo` at the picked section.
 - Telescope file previews: binary-as-text WC3 files (`.doo`, `.w3i`,
   `.w3r`, `.w3u`, `.wts`, models ...) are decoded through the server's
   `Objects` request and `.bni` files use the plugin's `bni`

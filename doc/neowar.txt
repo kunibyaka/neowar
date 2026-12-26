@@ -92,6 +92,8 @@ COMMANDS					*neowar-commands*
 :Wc3MapRestoreNames[!] [map]	Restore (listfile) names (! = deep search)
 :Wc3MapToFolder [map]		Convert a map's named files to a folder
 :Wc3MapFiles [map]		List/open/act on a map's files (new/import/rename/delete)
+:Wc3Units [options] [query]	Placed units picker (war3mapUnits.doo sections)
+:Wc3Doodads [options] [query]	Placed doodads picker (war3map.doo sections)
 :Wc3MapNewFile [path]		Create a file inside a map
 :Wc3MapRenameFile [path]		Rename a file inside a map
 :Wc3MapDeleteFile [path]		Delete a file inside a map
