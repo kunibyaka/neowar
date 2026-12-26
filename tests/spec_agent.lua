@@ -274,6 +274,11 @@ check(chosen_image and saw_log and saw_state and saw_summary,
   'game_play: result picker lists summary, shot, state and log')
 check(#opened_uris == 1 and opened_uris[1]:find('start.png', 1, true) ~= nil,
   'game_play: choosing a shot opens it externally')
+local hist = agent._last_play_history
+check(type(hist) == 'string' and hist:sub(1, #play_into + 1) == play_into .. '/'
+  and util.read_file(hist .. '/result.md') ~= nil
+  and util.read_file(hist .. '/start.png') == 'x',
+  'game_play: archives a timestamped result history (.wc3/play/<time>/)')
 select_queue = {}
 
 -- :Wc3GamePlayLast replays the last scenario.
@@ -292,6 +297,23 @@ check(calls[1] and calls[1].args[2] == 'game_play' and lp
   and lp.steps:find('5s state', 1, true) ~= nil,
   'game_play_last: replays the last scenario')
 check(agent.last_scenario() == scenario, 'game_play_last: remembers the scenario path')
+
+-- :Wc3GamePlay step parse errors go to quickfix and jump to the line.
+notifications, calls, responses = {}, {}, {}
+local bad_scenario = dir .. '/bad.scenario'
+util.write_file(bad_scenario, '3s shot start\n4s click nope\n5s shot end\n6s bad step\n')
+vim.cmd.edit(vim.fn.fnameescape(bad_scenario))
+respond(1, '', 'error: nothing run:\nline 2: 4s click nope: click takes 2 numbers, not 1\nline 4: no \"bad\": shot, state, click, rclick, dclick, move, drag, wheel, key, chord, type\n')
+agent.game_play(bad_scenario)
+local errqf = vim.fn.getqflist()
+check(#errqf == 2 and errqf[1].lnum == 2 and errqf[2].lnum == 4
+  and vim.api.nvim_buf_get_name(errqf[1].bufnr) == bad_scenario
+  and errqf[1].text:find('click takes 2 numbers', 1, true) ~= nil,
+  'game_play: scenario step errors fill quickfix with scenario lines')
+check(vim.api.nvim_buf_get_name(0) == bad_scenario
+  and vim.api.nvim_win_get_cursor(0)[1] == 2,
+  'game_play: jumps to the first bad scenario line')
+check(notified('2 scenario step error(s)'), 'game_play: step error count reported')
 
 -- :Wc3TakeCodeOut: plan, toggle an off trigger, extract; sources=src added.
 vim.ui.select = function(items, opts, cb)

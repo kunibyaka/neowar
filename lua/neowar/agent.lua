@@ -477,8 +477,71 @@ local function write_result_page(scenario, result, into)
   return path
 end
 
+local function archive_play_result(play_dir, result, result_md)
+  local stamp = os.date('%Y%m%d-%H%M%S')
+  local dest = util.join(play_dir, stamp)
+  local n = 2
+  while vim.uv.fs_stat(dest) do
+    dest = util.join(play_dir, stamp .. '-' .. tostring(n))
+    n = n + 1
+  end
+  vim.fn.mkdir(dest, 'p')
+  local copied, seen = {}, {}
+  local function copy(src)
+    if type(src) ~= 'string' or src == '' then return end
+    local name = util.basename(src)
+    if name == '' or seen[name] then return end
+    seen[name] = true
+    local data = util.read_file(src)
+    if data then
+      util.write_file(util.join(dest, name), data)
+      copied[#copied + 1] = name
+    end
+  end
+  copy(result_md)
+  for _, s in ipairs(result.shots or {}) do copy(s.file) end
+  if type(result.state) == 'string' and result.state ~= ''
+    and not result.state:find('^not written') then
+    copy(result.state)
+  end
+  if type(result.log) == 'string' then copy(result.log) end
+  return dest, copied
+end
+
+local function handle_scenario_error(path, err)
+  local errors = {}
+  for line in (tostring(err or '') .. '\n'):gmatch('([^\n]*)\n') do
+    local lnum, msg = line:match('^%s*line%s+(%d+)%s*:%s*(.-)%s*$')
+    if lnum then
+      errors[#errors + 1] = { lnum = tonumber(lnum), text = msg }
+    end
+  end
+  if #errors == 0 then return false end
+  local name = vim.api.nvim_buf_get_name(0)
+  if name ~= path then
+    pcall(vim.cmd, 'edit ' .. vim.fn.fnameescape(path))
+  end
+  local buf = vim.api.nvim_get_current_buf()
+  local qf = {}
+  for _, e in ipairs(errors) do
+    qf[#qf + 1] = {
+      bufnr = buf, filename = path, lnum = e.lnum, col = 1,
+      text = e.text, type = 'E',
+    }
+  end
+  vim.fn.setqflist({}, 'r', { title = 'WC3: scenario steps', items = qf })
+  local n = vim.api.nvim_buf_line_count(buf)
+  pcall(vim.api.nvim_win_set_cursor, 0, { math.min(errors[1].lnum, n), 0 })
+  pcall(vim.cmd, 'normal! zz')
+  util.notify(('WC3: game_play: %d scenario step error(s): %s; see quickfix (:copen)')
+    :format(#errors, errors[1].text), vim.log.levels.ERROR)
+  return true
+end
+
 local function show_result(scenario, result, into)
   local result_md = write_result_page(scenario, result, into)
+  local history, copied = archive_play_result(into, result, result_md)
+  M._last_play_history = history
   local items = {}
   items[#items + 1] = {
     label = 'Summary (result.md)',
@@ -520,8 +583,9 @@ local function show_result(scenario, result, into)
     }
   end
   local problems = type(result.problems) == 'table' and #result.problems or 0
-  util.info(('WC3: game_play: %d shot(s), %d problem(s); result in %s')
-    :format(#(result.shots or {}), problems, result_md))
+  util.info(('WC3: game_play: %d shot(s), %d problem(s); result in %s; history in %s')
+    :format(#(result.shots or {}), problems, result_md, history))
+  _ = copied
   pick.select(items, {
     prompt = 'WC3: game_play result — ' .. util.basename(scenario),
     format_item = function(it) return it.label end,
@@ -650,7 +714,10 @@ function M.game_play(arg)
       steps = steps,
       into = into,
     }, { cwd = root }, function(result, err)
-      if err then return util.error('WC3: game_play: ' .. err) end
+      if err then
+        if handle_scenario_error(path, err) then return end
+        return util.error('WC3: game_play: ' .. err)
+      end
       if type(result) ~= 'table' then
         return util.error('WC3: game_play: the tool gave no result.')
       end

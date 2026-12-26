@@ -98,8 +98,9 @@
   (or given previous path); `:Wc3JassStateCompare` compares VM state
   with a game-recorded state (`with_recorded`); `:Wc3GamePlay` runs a
   `.scenario` through `game_play`, writing `.wc3/play/result.md` and
-  offering its shots, state and log; `:Wc3NewScenario` creates a
-  `.scenario` template, `:Wc3GamePlayLast` replays the last one.
+  archiving each run in `.wc3/play/<timestamp>/`; scenario step errors
+  fill quickfix and jump to the scenario line; `:Wc3NewScenario` creates
+  a `.scenario` template, `:Wc3GamePlayLast` replays the last one.
 - Tests: `spec_commands.lua` for the one-shot `:Wc3*` commands, and a
   working `NEOWAR_TEST_BUILD=1` fixture (`wc3 mcp map_new` makes the
   fixture's map files; a game folder is required).

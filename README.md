@@ -95,8 +95,10 @@ Classic (1.26a) game folder:
   a game-recorded state, default `.wc3/play/state.json`, via
   `with_recorded`; result in `wc3state://#compare`),
   `:Wc3GamePlay [file]` (play a `.scenario` in the game out of sight via
-  `wc3 tool game_play`: writes `.wc3/play/result.md` and offers shots,
-  state and log; `.scenario` has its own syntax/filetype),
+  `wc3 tool game_play`: writes `.wc3/play/result.md`, archives each run
+  in `.wc3/play/<timestamp>/` and offers shots, state and log; step
+  parse errors go to quickfix and jump to the scenario line; `.scenario`
+  has its own syntax/filetype),
   `:Wc3GamePlayLast` (replay the last scenario),
   `:Wc3NewScenario [file]` (create a `.scenario` template or open it),
   `:Wc3ProjectInfo` (read-only project/Test Map state),
