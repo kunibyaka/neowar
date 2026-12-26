@@ -162,25 +162,48 @@ function M.object_codes()
   end)
 end
 
-function M.pick()
-  local items = {
-    { label = 'Projects', fn = M.open_project },
-    { label = 'Builds', fn = M.build },
-    { label = 'Maps', fn = M.maps_picker },
-    { label = 'Objects (browser)', fn = M.objects },
-    { label = 'Objects (rawcodes)', fn = M.object_codes },
-    { label = 'Map list (commands)', fn = M.maps },
-    { label = 'Screen transitions', fn = function() require('neowar.transitions').open({}) end },
-    { label = 'MCP tool (wc3 mcp)', fn = function() require('neowar.cli').tool({}) end },
-    { label = 'Game folders (wc3 game)', fn = function() require('neowar.cli').game_check({}) end },
-  }
-  table.insert(items, { label = 'Test map', fn = function() require('neowar.commands').test_map(nil) end })
-  table.insert(items, { label = 'Test last map', fn = function() require('neowar.commands').test_map_last() end })
-  pick.select(vim.tbl_map(function(it) return it.label end, items), { prompt = 'WC3 pick' }, function(choice)
-    if not choice then return end
-    for _, it in ipairs(items) do
-      if it.label == choice then return it.fn() end
+--- All registered `:Wc3*` commands (except the palette itself), with
+--- their descriptions, sorted by name.
+function M.commands()
+  local cmds = vim.api.nvim_get_commands({ builtin = false })
+  local out = {}
+  for name, info in pairs(cmds) do
+    if name:match('^Wc3') and name ~= 'Wc3Pick' then
+      out[#out + 1] = {
+        cmd = name,
+        desc = type(info) == 'table' and tostring(info.desc or '') or '',
+        nargs = type(info) == 'table' and info.nargs or nil,
+        bang = type(info) == 'table' and info.bang or false,
+      }
     end
+  end
+  table.sort(out, function(a, b) return a.cmd < b.cmd end)
+  return out
+end
+
+--- `:Wc3Pick`: a picker over every `:Wc3*` command with its
+--- description; Enter runs it (commands that need arguments prompt for
+--- them, or open their own picker).
+function M.pick()
+  local items = M.commands()
+  pick.select(items, {
+    prompt = 'WC3 commands',
+    format_item = function(it)
+      return ':' .. it.cmd .. (it.desc ~= '' and (' — ' .. it.desc) or '')
+    end,
+    preview = function(it)
+      return {
+        ':' .. it.cmd .. (it.bang and '!' or ''),
+        '',
+        it.desc ~= '' and it.desc or '(no description)',
+        '',
+        'nargs: ' .. tostring(it.nargs or '?'),
+        'Enter: run :' .. it.cmd,
+      }
+    end,
+    preview_title = 'WC3 command',
+  }, function(it)
+    if it then vim.cmd(it.cmd) end
   end)
 end
 

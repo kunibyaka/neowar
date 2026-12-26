@@ -635,16 +635,19 @@ function M.run(args)
       if M._run_job.close then pcall(M._run_job.close) end
       M._run_job = nil
     end
+    local log_path = require('neowar.logs').run_log(util.dirname(folder) or vim.uv.cwd())
+    require('neowar.logs').record_last(log_path)
     local rec
     rec = util.terminal_window(cmd, {
       cwd = util.dirname(folder) or vim.uv.cwd(),
       title = 'Warcraft III (wc3 run)',
+      log_path = log_path,
       on_exit = function(_, r)
         if M._run_job == r then M._run_job = nil end
       end,
       on_fail = function(code)
-        util.notify(('WC3: wc3 run stopped with code %s. Its log is in the terminal: Y copies it, q closes.')
-          :format(tostring(code)), vim.log.levels.ERROR)
+        util.notify(('WC3: wc3 run stopped with code %s. Its log is in the terminal and saved (%s): :Wc3TestLog opens it, Y copies, q closes.')
+          :format(tostring(code), log_path), vim.log.levels.ERROR)
       end,
     })
     M._run_job = rec

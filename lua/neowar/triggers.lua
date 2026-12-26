@@ -1579,6 +1579,9 @@ function M.open(arg)
   else
     st.src_buf = src_buf
   end
+  if arg and type(arg.pick) == 'number' and arg.pick > 0 then
+    st.picked = arg.pick
+  end
 
   st.view_buf = ensure_buffer_named('wc3view://' .. src_path, 'text')
   bind_view_keys(st)

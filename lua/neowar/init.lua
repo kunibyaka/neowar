@@ -45,12 +45,22 @@ local function register_commands()
     { nargs = '?', desc = 'neowar: build and run the map in the game' })
   cmd('Wc3TestMapLast', function() commands.test_map_last() end,
     { desc = 'neowar: run the last tested map again' })
+  cmd('Wc3TestLog', function(a) commands.test_log(a.fargs) end,
+    { nargs = '*', complete = 'file', desc = "neowar: open the last Test Map game's log (errors|warnings|path)" })
+  cmd('Wc3JassState', function(a) commands.jass_state(first_arg(a)) end,
+    { nargs = '?', desc = "neowar: run the map's script without the game (wc3 tool jass_state)" })
+  cmd('Wc3GamePlay', function(a) commands.game_play(a.args ~= '' and a.args or nil) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: play a .scenario in the game out of sight (wc3 tool game_play)' })
+  cmd('Wc3TakeCodeOut', function(a) commands.take_code_out(first_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = "neowar: take a map's trigger code into the project's files" })
+  cmd('Wc3TriggerSearch', function(a) commands.trigger_search(a.args ~= '' and a.args or nil) end,
+    { nargs = '*', desc = 'neowar: search triggers and variables in the project' })
   cmd('Wc3StopTestMap', function() commands.stop_test_map() end,
     { desc = 'neowar: stop the running Test Map game' })
   cmd('Wc3ProjectInfo', function(a) commands.project_info(first_arg(a)) end,
     { nargs = '?', desc = 'neowar: project settings and Test Map state' })
-  cmd('Wc3ProjectSettings', function(a) commands.project_info(first_arg(a)) end,
-    { nargs = '?', desc = 'neowar: project settings and Test Map state' })
+  cmd('Wc3ProjectSettings', function(a) commands.project_settings(first_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: edit the project\'s settings (wc3.bni / wc3.local.bni)' })
   cmd('Wc3OpenProject', function(a) require('neowar.commands').open_project(first_arg(a)) end,
     { nargs = '?', complete = 'file', desc = 'neowar: open the project wc3.bni' })
   cmd('Wc3ProjectRoot', function(a) require('neowar.commands').project_root(first_arg(a)) end,

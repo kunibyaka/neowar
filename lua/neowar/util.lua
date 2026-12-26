@@ -278,7 +278,8 @@ end
 --- Returns `{job, buf, win, close(), stopped}`. When the job exits with
 --- 0 (or was stopped) the window closes; a failure keeps it open with
 --- its log, `Y` copies the log, `q` closes it. `opts`: {cwd, title,
---- on_exit(code, rec), on_fail(code, rec), on_close(rec)}.
+--- log_path (written on exit), on_log(path, lines), on_exit(code, rec),
+--- on_fail(code, rec), on_close(rec)}.
 function M.terminal_window(cmd, opts)
   opts = opts or {}
   local buf = vim.api.nvim_create_buf(false, true)
@@ -289,6 +290,21 @@ function M.terminal_window(cmd, opts)
     border = 'rounded', title = opts.title or 'Terminal', title_pos = 'left',
   })
   local rec = { buf = buf, win = win, stopped = false }
+  local function save_log()
+    if rec.log_saved or not opts.log_path then return end
+    if not vim.api.nvim_buf_is_valid(buf) then return end
+    local all = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    local n = #all
+    while n > 0 and all[n]:match('^%s*$') do n = n - 1 end
+    local lines = {}
+    for i = 1, n do lines[i] = all[i] end
+    rec.log_saved = true
+    local ok = M.write_file(opts.log_path, table.concat(lines, '\n') .. (#lines > 0 and '\n' or ''))
+    if ok then
+      rec.log_lines = lines
+      if opts.on_log then pcall(opts.on_log, opts.log_path, lines) end
+    end
+  end
   local function close()
     if vim.api.nvim_win_is_valid(win) then
       pcall(vim.api.nvim_win_close, win, true)
@@ -309,6 +325,7 @@ function M.terminal_window(cmd, opts)
           and vim.api.nvim_get_current_win() == win then
           pcall(vim.cmd, 'stopinsert')
         end
+        save_log()
         if opts.on_exit then pcall(opts.on_exit, code or -1, rec) end
         if rec.stopped then
           close()

@@ -50,8 +50,11 @@ COMMANDS					*neowar-commands*
 :Wc3TestMap			Build and run the map in the game
 :Wc3TestMapLast			Run the last tested map again
 :Wc3StopTestMap			Stop the running Test Map game
+:Wc3TestLog [errors|warnings|all] [path]	Last Test Map log; quickfix + <CR> to source
+:Wc3JassState [seconds]		Run the map's script without the game (jass_state)
+:Wc3GamePlay [file]		Play a .scenario out of sight (game_play)
 :Wc3ProjectInfo			Project/Test Map state float
-:Wc3ProjectSettings		Alias of :Wc3ProjectInfo
+:Wc3ProjectSettings [project]	Interactive settings editor (wc3.bni / wc3.local.bni)
 :Wc3OpenProject			Open the project's wc3.bni
 :Wc3ProjectRoot			Show the project root
 :Wc3CdProject			Cd to the project root
@@ -85,7 +88,7 @@ COMMANDS					*neowar-commands*
 :Wc3PickProject			Pick and open a wc3.bni project
 :Wc3PickBuild			Pick a build target and build
 :Wc3PickMap			Pick and open a .w3x/.w3m map
-:Wc3Pick				Pick project/build/map/object
+:Wc3Pick				Pick any :Wc3* command (with descriptions)
 :Wc3PickObject			Pick object rawcode from project
 :Wc3AssetPlan [file]		What publishing an asset would upload
 :Wc3Txt2Preview		Render a .txt2 to HTML in the browser
@@ -94,6 +97,8 @@ COMMANDS					*neowar-commands*
 :Wc3SlkTable [file]		The SLK table grid (buffer UI)
 :Wc3Storage			Browse the game's files (open/copy)
 :Wc3ExtractTriggers [wtg]	Take a map's triggers out into .trg/.j files
+:Wc3TakeCodeOut [map]		Take a map's trigger code into project files (wct_extract)
+:Wc3TriggerSearch [query]	Search triggers/variables; jump to :Wc3TriggerView
 :Wc3CustomPiece [name]		A trigger's custom-script piece buffer
 :Wc3ConvertCustomText		Convert the trigger to custom text
 :Wc3ServerLog			Server stderr + busy steps

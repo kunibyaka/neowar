@@ -180,4 +180,7 @@ run_spec spec_cli.lua
 run_spec spec_filters.lua
 run_spec spec_terminal.lua
 run_spec spec_comment.lua
+run_spec spec_log.lua
+run_spec spec_agent.lua
+run_spec spec_ui.lua
 echo "all specs passed"

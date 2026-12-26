@@ -145,6 +145,59 @@ local function cli_env(extra)
   return env ~= nil and next(env) ~= nil and env or nil
 end
 
+M.LOCAL = 'wc3.local.bni'
+
+--- A settings file's text: the loaded buffer (saved or not), else disk.
+function M.text_of(path)
+  local buf = vim.fn.bufnr(path)
+  if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
+    return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+  end
+  return util.read_file(path) or ''
+end
+
+--- The project's settings as they're in force (wc3.bni with the
+--- sections of wc3.local.bni replacing its own).
+function M.settings_text(manifest_path)
+  local root = util.dirname(manifest_path)
+  return manifest.in_force(M.text_of(manifest_path), M.text_of(util.join(root, M.LOCAL)))
+end
+
+--- The file a setting of `section` is written in: wc3.local.bni when
+--- it has that section, else wc3.bni.
+function M.file_for(manifest_path, section)
+  local local_path = util.join(util.dirname(manifest_path), M.LOCAL)
+  if manifest.section_of(M.text_of(local_path), section, 0) then
+    return local_path
+  end
+  return manifest_path
+end
+
+--- Put `text` into `path`'s loaded buffer, if any (keeping the cursor's
+--- line as far as it can), else leave it to the caller to write.
+function M.set_buffer_text(path, text)
+  local buf = vim.fn.bufnr(path)
+  if buf == -1 or not vim.api.nvim_buf_is_loaded(buf) then return false end
+  local before = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+  if before == text then
+    vim.bo[buf].modified = false
+    return true
+  end
+  local diff = manifest.line_diff(before, text)
+  vim.api.nvim_buf_set_lines(buf, diff.start, diff.end_, false, diff.lines)
+  vim.bo[buf].modified = false
+  return true
+end
+
+--- Write `text` straight to a settings file (making parent folders),
+--- updating its loaded buffer too. True, or nil + error.
+function M.write_settings(path, text)
+  local ok, err = util.write_file(path, text)
+  if not ok then return nil, err end
+  M.set_buffer_text(path, text)
+  return true
+end
+
 --- Run the `wc3` CLI to its end. `cb({code=integer, out=string, err=string})`
 --- (code -1: it didn't start). `opts`: {cwd, input, bin, env, on_out, on_err}.
 function M.run_wc3(args, opts, cb)

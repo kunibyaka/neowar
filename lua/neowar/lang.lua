@@ -102,6 +102,7 @@ M.COMMENTSTRING = {
   lua = '-- %s',
   bni = '// %s', fdf = '// %s', txt2 = '// %s', wts = '// %s',
   trg = '// %s', ['wc3-toc'] = '// %s', mdl = '// %s', wc3piece = '// %s',
+  ['wc3-scenario'] = '// %s',
 }
 for _, ft in ipairs({
   'w3a', 'w3b', 'w3d', 'w3h', 'w3q', 'w3t', 'w3u', 'w3o', 'w3c',
@@ -130,6 +131,7 @@ function M.register_filetypes()
     vj = 'jass',
     zn = 'zinc',
     ['as'] = 'angelscript', angelscript = 'angelscript',
+    scenario = 'wc3-scenario',
     bni = 'bni', wts = 'wts', txt2 = 'txt2', fdf = 'fdf', toc = 'wc3-toc',
     slk = 'slk', trg = 'trg',
     -- binary-as-text forms: the ft is the server language; content is

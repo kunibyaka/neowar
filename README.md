@@ -35,9 +35,11 @@ Classic (1.26a) game folder:
 - **Languages**: JASS + vJASS-in-`.j` (and `.vj`, a common toolchain
   extension), Zinc, Lua, AngelScript, BNI
   (`wc3.bni`, game tables like `TriggerData.txt`, `X.patch.txt`),
-  WTS, txt2, FDF/TOC, MDL — detected as filetypes, analyzed by the
-  server under each project's `wc3.bni` settings. Minimal regex
-  `syntax/` files cover editing with no server running.
+  WTS, txt2, FDF/TOC, MDL and `.scenario` (game_play steps) — detected
+  as filetypes, analyzed by the server under each project's `wc3.bni`
+  settings. Custom filetypes get a `commentstring` (so Neovim's `gcc` /
+  `gc` work). Minimal regex `syntax/` files cover editing with no server
+  running.
 - **Binary files as text**: object data (`.w3a/.w3b/.w3d/.w3h/.w3q/.w3t/.w3u`,
   `.w3o`), cameras, regions, sounds, terrain header, map info,
   doodads/units (`war3map.doo`, `war3mapUnits.doo`), replays, imports,
@@ -52,7 +54,21 @@ Classic (1.26a) game folder:
   picture commands (`image_page`).
 - **Commands**: `:Wc3Build [name]` (build-name completion; errors go to quickfix),
   `:Wc3BuildLast`, `:Wc3StopBuild`, `:Wc3TestMap` (game in a floating
-  terminal; `:Wc3StopTestMap` stops it), `:Wc3TestMapLast`, `:Wc3ProjectInfo`/`:Wc3ProjectSettings`,
+  terminal; a failed game's log stays open and its full output is saved
+  in the project's `.wc3/test-map.log`; `:Wc3StopTestMap` stops it),
+  `:Wc3TestMapLast`, `:Wc3TestLog [errors|warnings|all] [path]` (the last
+  Test Map log in a split with `wclog` highlighting, source locations in
+  the quickfix list and `<CR>` to jump to the source line),
+  `:Wc3JassState [seconds]` (build then run the map's script on
+  wc3-run's VM without the game; JSON state in a `wc3state://` buffer),
+  `:Wc3GamePlay [file]` (play a `.scenario` in the game out of sight via
+  `wc3 tool game_play`: writes `.wc3/play/result.md` and offers shots,
+  state and log; `.scenario` has its own syntax/filetype),
+  `:Wc3ProjectInfo` (read-only project/Test Map state),
+  `:Wc3ProjectSettings` (interactive editor over `wc3 settings` and
+  `wc3 tool project_write`: edit game, roots, sources, builds, script,
+  compatible, test options and player slots; a section present in
+  `wc3.local.bni` is edited there),
   `:Wc3OpenProject`, `:Wc3ProjectRoot`, `:Wc3CdProject`, `:Wc3AllSettings`
   (read-only view with defaults, following `wc3.bni` as typed),
   `:Wc3ChooseGame`, `:Wc3Fix`, `:Wc3ExpandMacros`, `:Wc3ShowJass` /
@@ -65,7 +81,9 @@ Classic (1.26a) game folder:
   `:Wc3NewProject`, `:Wc3NewProjectFromMap`, `:Wc3MapInfo`,
   `:Wc3MapRestoreNames`, `:Wc3MapToFolder`, `:Wc3MapFiles`,
   `:Wc3MapNewFile`, `:Wc3MapRenameFile`, `:Wc3MapDeleteFile`, `:Wc3MapImportFile`,
-  `:Wc3Maps`, `:Wc3PickProject`, `:Wc3PickBuild`, `:Wc3AssetPlan`, `:Wc3DeclarationsCheck`,
+  `:Wc3Maps`, `:Wc3PickProject`, `:Wc3PickBuild`, `:Wc3Pick` (a picker over
+  every `:Wc3*` command with its description), `:Wc3PickMap`, `:Wc3PickObject`,
+  `:Wc3AssetPlan`, `:Wc3DeclarationsCheck`,
   `:Wc3ServerLog`, `:Wc3ServerStatus`, `:Wc3Status`, `:Wc3RestartServer`,
   `:Wc3RootsChanged`, `:Wc3Txt2Preview`, `:Wc3McpConfig`,
   `:Wc3ObjectBrowser` (pick an object, open its file at its section),
@@ -89,7 +107,11 @@ Classic (1.26a) game folder:
   generated JASS/Zinc script), `:Wc3TransitionsLast` (the last one with
   its kept time and parameters),
   `:Wc3GameCheck`, `:Wc3AngelScript`, `:Wc3CheckWE`, `:Wc3Assets`,
-  `:Wc3AssetAdd`, `:Wc3McpInstall`, `:Wc3Tool`, `:Wc3Run` (the newer
+  `:Wc3AssetAdd`, `:Wc3McpInstall`, `:Wc3Tool`, `:Wc3TakeCodeOut [map]`
+  (`wc3 tool wct_extract`: pick custom script/custom-text triggers into
+  `[code] sources=`, map backed up), `:Wc3TriggerSearch [query]` (search
+  `.trg` files and the map's `war3map.wtg` triggers/variables; preview
+  and jump to `:Wc3TriggerView`), `:Wc3Run` (the newer
   `wc3` CLI modes: game folders, AngelScript, World Editor checks,
   WarRaft assets, MCP install and one-shot MCP tools with name
   completion, and `wc3 run` in a floating terminal; `:Wc3Tool` without a

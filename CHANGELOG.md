@@ -50,6 +50,20 @@
 - WC3 images (`.blp`/`.dds`/`.tga`) open as an info page (format,
   size, mips, commands) instead of binary garbage; `image_page` turns
   it off, `:Wc3PreviewImage` still shows the picture.
+- Pickers and menus: `:Wc3Pick` lists every registered `:Wc3*` command
+  with its description (Telescope search, Enter runs it);
+  `:Wc3ProjectSettings` edits the project's settings one key at a time
+  (validated by `wc3 tool project_write`; sections in `wc3.local.bni`
+  are edited there); `:Wc3TriggerSearch` searches `.trg` files and the
+  map's `war3map.wtg` triggers/variables and opens the picked trigger in
+  `:Wc3TriggerView`; `:Wc3TakeCodeOut` runs `wct_extract` with a toggle
+  picker over the custom script/custom-text triggers.
+- Game logs and agent tools: `:Wc3TestMap` saves the full output to
+  `.wc3/test-map.log` (build failures too); `:Wc3TestLog` opens it with
+  `wclog` highlighting and quickfix source locations; `:Wc3JassState`
+  builds then shows `jass_state` JSON; `:Wc3GamePlay` runs a `.scenario`
+  through `game_play`, writing `.wc3/play/result.md` and offering its
+  shots, state and log.
 - Tests: `spec_commands.lua` for the one-shot `:Wc3*` commands, and a
   working `NEOWAR_TEST_BUILD=1` fixture (`wc3 mcp map_new` makes the
   fixture's map files; a game folder is required).

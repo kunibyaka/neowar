@@ -185,6 +185,26 @@ function M.add_section(text, section, items)
   return table.concat(out, nl)
 end
 
+--- Two settings files read as one: a section `wc3.local.bni` has
+--- replaces the same section of `wc3.bni` whole (a port of `inForce`).
+function M.in_force(main, local_text)
+  local replaced = {}
+  for _, s in ipairs(M.parse(local_text or '')) do
+    if s.line >= 0 then replaced[s.name] = true end
+  end
+  if next(replaced) == nil then return main or '' end
+  local out = {}
+  local skip = false
+  for _, l in ipairs(split_lines(main or '')) do
+    local t = l:match('^%s*(.-)%s*$')
+    local head = t:match('^%[([^%]]*)%]')
+    if head then skip = replaced[head:match('^%s*(.-)%s*$')] == true end
+    if not skip or t == '' or t:sub(1, 2) == '//' then out[#out + 1] = l end
+  end
+  for _, l in ipairs(split_lines(local_text or '')) do out[#out + 1] = l end
+  return table.concat(out, '\n')
+end
+
 --- The builds of a manifest's text: each `[build]`'s line and name
 --- (`manifestBuilds` in `extension.js`).
 function M.builds_of(text)

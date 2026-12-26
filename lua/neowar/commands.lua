@@ -346,9 +346,11 @@ function M.test_map(arg)
     if not manifest_path then return end
     M._last_test = manifest_path
     local root = util.dirname(manifest_path)
+    local logs = require('neowar.logs')
+    local log_path = logs.test_map_log(root)
     if building then return util.notify('WC3: a build is running.', vim.log.levels.WARN) end
     project.save_files(root)
-    local text = util.read_file(manifest_path) or ''
+    local text = project.settings_text(manifest_path)
     project.settings_of(root, text, function(settings, err)
       if err then return util.error('WC3: ' .. err) end
       local status = settings.test or {}
@@ -393,8 +395,10 @@ function M.test_map(arg)
             return util.notify('WC3: Test Map preparation stopped.', vim.log.levels.WARN)
           end
           if result.code ~= 0 then
+            local raw = (result.stdout or '') .. (result.stderr or '')
+            logs.write(log_path, raw)
             local first = (result.stderr or ''):match('error: (.*)')
-            return util.error('WC3: Test Map: ' .. (first or 'see :Wc3Log'))
+            return util.error('WC3: Test Map: ' .. (first or ('see :Wc3TestLog (' .. log_path .. ')')))
           end
           local ok, launch = pcall(vim.json.decode, result.stdout or '')
           if not ok or type(launch) ~= 'table' or not launch.program then
@@ -406,16 +410,18 @@ function M.test_map(arg)
             M._test_failed = nil
           end
           local cmd = vim.list_extend({ launch.program }, launch.args or {})
+          logs.record_last(log_path)
           local rec
           rec = util.terminal_window(cmd, {
             cwd = launch.cwd,
             title = 'Warcraft III',
+            log_path = log_path,
             on_exit = function(_, r)
               if M._test_job == r then M._test_job = nil end
             end,
             on_fail = function(code, r)
               M._test_failed = r
-              util.notify(('WC3: the game stopped with code %s. Its log is in the terminal: Y copies it, q closes.'):format(tostring(code)),
+              util.notify(('WC3: the game stopped with code %s. Its log is in the terminal and saved (%s): :Wc3TestLog opens it, Y copies, q closes.'):format(tostring(code), log_path),
                 vim.log.levels.ERROR)
             end,
             on_close = function(r)
@@ -442,6 +448,34 @@ function M.build_last()
   local name = M._last_build[manifest_path]
   if name == '' then name = nil end
   M.build(manifest_path, name)
+end
+
+--- `:Wc3TestLog [errors|warnings|all] [path]`: the last Test Map game's
+--- log in a split with quickfix source locations.
+function M.test_log(args)
+  return require('neowar.logs').open(args)
+end
+
+--- `:Wc3JassState [seconds]`: run the map's script without the game.
+function M.jass_state(arg)
+  return require('neowar.agent').jass_state(arg)
+end
+
+--- `:Wc3GamePlay [scenario]`: play a `.scenario` in the game out of sight.
+function M.game_play(arg)
+  return require('neowar.agent').game_play(arg)
+end
+
+--- `:Wc3TakeCodeOut [map]`: take a map's custom script and custom-text
+--- triggers into the project's code (`wct_extract`).
+function M.take_code_out(arg)
+  return require('neowar.takeout').take(arg)
+end
+
+--- `:Wc3TriggerSearch [query]`: search the project's triggers and
+--- variables, with a preview and a jump to the trigger view.
+function M.trigger_search(query)
+  return require('neowar.trigger_search').search(query)
 end
 
 function M.test_map_last()
@@ -481,7 +515,7 @@ function M.project_info(arg)
   project.pick_manifest(arg, "The settings of which project?", function(manifest_path)
     if not manifest_path then return end
     local root = util.dirname(manifest_path)
-    project.settings_of(root, manifest_text(manifest_path), function(settings, err)
+    project.settings_of(root, project.settings_text(manifest_path), function(settings, err)
       if err then return util.error('WC3: ' .. err) end
       local test = settings.test or {}
       local lines = {
@@ -515,7 +549,7 @@ function M.all_settings(arg)
     local root = util.dirname(manifest_path)
     local uri = require('neowar.lsp').ALLSETTINGS_SCHEME .. manifest_path
     local function regenerate()
-      project.settings_of(root, manifest_text(manifest_path), function(settings, err)
+      project.settings_of(root, project.settings_text(manifest_path), function(settings, err)
         local buf = vim.fn.bufnr(uri)
         if buf == -1 then return end
         if err or not settings or not settings.full then
@@ -556,6 +590,12 @@ function M.choose_game(arg)
   project.pick_manifest(arg, "The settings of which project?", function(manifest_path)
     if manifest_path then project.choose_game(manifest_path, function() end) end
   end)
+end
+
+--- `:Wc3ProjectSettings [project]`: edit the project's settings with a
+--- picker menu (validated by `wc3 tool project_write`).
+function M.project_settings(arg)
+  return require('neowar.settings').open(arg)
 end
 
 -- ------------------------------------------------------------ code views
