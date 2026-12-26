@@ -133,6 +133,14 @@ Classic (1.26a) game folder:
   `wc3 tool doo_list`: name from the game's files, id, owner/position,
   detail preview; Enter opens the decoded `war3mapUnits.doo` /
   `war3map.doo` at that section),
+  `:Wc3ImageEdit [file] [--to=out] [--quality=N]` (interactive
+  `image_edit` builder: trim, square, power of two, rotate 90/180/270,
+  flip, resize, crop, undo/clear, save),
+  `:Wc3IconSets [project]` (available icon sets, parameters, variants
+  and issues via `icon_sets`; Enter copies the set name),
+  `:Wc3IconPreview [file] [--set=..] [--params=k=v,...] [--out=dir]`
+  (renders icon variants through `wc3 mcp` `icon_preview`, writes PNGs
+  under `.wc3/icons/<name>/`; Enter opens a variant),
   `:Wc3MapImage [terrain|pathing] [--scale=N] [--show=..] [--region=..]`
   (renders `w3e_image` / `wpm_image` through `wc3 mcp`, writes the PNG
   under `.wc3/images/` and opens it in the image viewer command),

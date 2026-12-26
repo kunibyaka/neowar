@@ -95,6 +95,11 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- Image/icon tools: `:Wc3ImageEdit` (interactive trim/square/pow2/
+  rotate/flip/resize/crop builder over `image_edit`), `:Wc3IconSets`
+  (sets, parameters, variants, issues; copies the set name) and
+  `:Wc3IconPreview` (renders icon variants through `wc3 mcp` into
+  `.wc3/icons/<name>/` and opens a picked variant).
 - Map images and derived files: `:Wc3MapImage terrain|pathing` renders
   `w3e_image`/`wpm_image` through `wc3 mcp` (keeping the picture bytes
   the CLI drops), writes PNGs to `.wc3/images/` and opens them;

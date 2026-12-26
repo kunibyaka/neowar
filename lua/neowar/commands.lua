@@ -2796,6 +2796,9 @@ function M.doodads(args) return require('neowar.placement').doodads(args) end
 -- Map images and derived files (delegate; mapimages.lua).
 function M.map_image(args) return require('neowar.mapimages').map_image(args) end
 function M.map_derive(args) return require('neowar.mapimages').map_derive(args) end
+function M.image_edit(args) return require('neowar.imageedit').open(args) end
+function M.icon_sets(args) return require('neowar.icons').icon_sets(args) end
+function M.icon_preview(args) return require('neowar.icons').icon_preview(args) end
 
 -- Editor catalogs (delegate; catalog.lua).
 function M.trigger_functions(args) return require('neowar.catalog').trigger_functions(args) end

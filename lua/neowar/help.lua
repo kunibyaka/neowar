@@ -97,7 +97,9 @@ local MAP_CMDS = {
   'Wc3MapNewFile', 'Wc3MapRenameFile', 'Wc3MapDeleteFile',
   'Wc3MapImportFile', 'Wc3Units', 'Wc3Doodads', 'Wc3Regions',
   'Wc3Cameras', 'Wc3Sounds', 'Wc3Imports', 'Wc3MinimapIcons',
-  'Wc3MapImage', 'Wc3MapDerive', 'Wc3Grep',
+  'Wc3MapImage', 'Wc3MapDerive', 'Wc3IconSets', 'Wc3IconPreview',
+  'Wc3ImageEdit', 'Wc3ImageConvert', 'Wc3ImageInfo', 'Wc3PreviewImage',
+  'Wc3ImageGridCut', 'Wc3Grep',
 }
 
 local OBJ_CMDS = {

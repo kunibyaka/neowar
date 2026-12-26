@@ -131,6 +131,12 @@ local function register_commands()
   end, { nargs = '*', complete = 'file', desc = 'neowar: convert images to BLP/PNG/JPEG/TGA' })
   cmd('Wc3ImageInfo', function() commands.image_info() end, { desc = 'neowar: image format/mips info' })
   cmd('Wc3PreviewImage', function() commands.preview_image() end, { desc = 'neowar: preview the image' })
+  cmd('Wc3ImageEdit', function(a) commands.image_edit(a.fargs) end,
+    { nargs = '*', complete = 'file', desc = 'neowar: edit an image interactively (trim/square/pow2/rotate/flip/resize/crop)' })
+  cmd('Wc3IconSets', function(a) commands.icon_sets(a.fargs) end,
+    { nargs = '*', desc = 'neowar: project icon sets, parameters and variants (icon_sets)' })
+  cmd('Wc3IconPreview', function(a) commands.icon_preview(a.fargs) end,
+    { nargs = '*', complete = 'file', desc = 'neowar: render an image as icon variants (icon_preview)' })
   cmd('Wc3ImageGridCut', function(a) commands.grid_cut(a.fargs) end,
     { nargs = '*', complete = 'file', desc = 'neowar: cut a picture sheet into cells' })
   cmd('Wc3Hex', function(a) commands.hex(path_arg(a)) end,
