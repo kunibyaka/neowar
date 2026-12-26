@@ -95,6 +95,11 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- Pre-test check: `:Wc3Preflight [--no-build] [--build=name]
+  [--errors]` runs the build, `code_check`, `obj_check` (on map object
+  files from directory or archive roots), `slk_lint` (project `.slk` files)
+  and `game_missing`, writing all issues to one `WC3 Preflight`
+  quickfix list and showing a per-step report float.
 - Asset audit: `:Wc3MissingAssets` (alias `:Wc3AssetAudit`) runs
   `game_missing`, puts missing models/textures/sounds into quickfix and
   a picker (Enter copies the missing path).

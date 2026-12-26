@@ -200,4 +200,5 @@ run_spec spec_mapimages.lua
 run_spec spec_imageedit.lua
 run_spec spec_icons.lua
 run_spec spec_audit.lua
+run_spec spec_preflight.lua
 echo "all specs passed"

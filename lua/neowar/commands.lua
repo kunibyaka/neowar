@@ -120,6 +120,7 @@ local function quickfix_from_log(log, root)
   end
   return items
 end
+M._quickfix_from_log = quickfix_from_log
 
 local function set_build_quickfix(log, root, title)
   local items = quickfix_from_log(log, root)
@@ -2796,6 +2797,7 @@ function M.doodads(args) return require('neowar.placement').doodads(args) end
 -- Asset audit (delegate; audit.lua).
 function M.missing_assets(args) return require('neowar.audit').missing_assets(args) end
 function M.asset_audit(args) return require('neowar.audit').missing_assets(args) end
+function M.preflight(args) return require('neowar.preflight').run(args) end
 
 -- Map images and derived files (delegate; mapimages.lua).
 function M.map_image(args) return require('neowar.mapimages').map_image(args) end

@@ -133,6 +133,10 @@ Classic (1.26a) game folder:
   `wc3 tool doo_list`: name from the game's files, id, owner/position,
   detail preview; Enter opens the decoded `war3mapUnits.doo` /
   `war3map.doo` at that section),
+  `:Wc3Preflight [--no-build] [--build=name] [--errors] [project]`
+  (pre-test check: build, `code_check`, `obj_check` on map object data,
+  `slk_lint` on project `.slk` files and `game_missing`; everything in
+  one quickfix list plus a per-step report float),
   `:Wc3MissingAssets` / `:Wc3AssetAudit` (missing asset audit via
   `game_missing`: paths the map's objects, sounds and script name that
   neither the map nor the game have; quickfix entries and a picker

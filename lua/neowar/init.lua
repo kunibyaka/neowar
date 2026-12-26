@@ -149,6 +149,8 @@ local function register_commands()
     { nargs = '?', complete = 'dir', desc = 'neowar: new project in a folder' })
   cmd('Wc3NewProjectFromMap', function(a) commands.new_project_from_map(path_arg(a)) end,
     { nargs = '?', complete = 'file', desc = 'neowar: new project from a .w3x/.w3m' })
+  cmd('Wc3Preflight', function(a) commands.preflight(a.fargs) end,
+    { nargs = '*', desc = 'neowar: pre-test check (build, code, objects, SLK, missing assets) into one quickfix' })
   cmd('Wc3MissingAssets', function(a) commands.missing_assets(a.fargs) end,
     { nargs = '*', desc = 'neowar: missing asset audit (game_missing) into quickfix and picker' })
   cmd('Wc3AssetAudit', function(a) commands.asset_audit(a.fargs) end,
