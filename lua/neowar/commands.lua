@@ -2743,6 +2743,8 @@ end
 
 -- Object browser + rawcode info (delegate; objbrowser.lua).
 function M.object_browser(arg) require('neowar.objbrowser').open(arg) end
+function M.object_diff(args) return require('neowar.objtools').diff(args) end
+function M.object_find(args) return require('neowar.objtools').find(args) end
 function M.object_info(rawcodes)
   if not rawcodes or #rawcodes == 0 then
     local r = rawcode_under_cursor()

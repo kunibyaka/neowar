@@ -133,6 +133,11 @@ Classic (1.26a) game folder:
   `:Wc3ObjectNew` (add a custom object),
   `:Wc3ObjectStandards` (the game's, with changed copies),
   `:Wc3ObjectEditor` (one object's fields, edited in a side buffer; defaults to rawcode under cursor),
+  `:Wc3ObjectDiff [rawcode] [kind]` (`wc3 tool obj_values` changed
+  fields only: current vs standard value, with base/name/type/level),
+  `:Wc3ObjectFind [kind] [name-or-field op value]` (`wc3 tool obj_find`
+  over the game's standard objects and the map's own; Enter opens a map
+  section when present),
   `:Wc3ObjectDelete` / `:Wc3ObjectDuplicate` / `:Wc3ObjectRename` / `:Wc3ObjectCopy` / `:Wc3ObjectPaste` (manage/copy object sections),
   `:Wc3ObjectRefs` / `:Wc3ObjectRenameRefs` (find/rename rawcode refs in project files),
   `:Wc3AiCondition` (an AI condition parsed: phrase and errors),

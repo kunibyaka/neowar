@@ -122,6 +122,8 @@ COMMANDS					*neowar-commands*
 :Wc3ObjectNew [proj|map]		Add a custom object (rawcode + base)
 :Wc3ObjectStandards [kind]	The game's standard objects
 :Wc3ObjectEditor [rawcode]	Object fields (defaults to cursor rawcode)
+:Wc3ObjectDiff [rawcode] [kind]	Changed fields of an object vs the game's standard
+:Wc3ObjectFind [kind] [query]	Find standard/map objects by name or field condition
 :Wc3ObjectDelete [rawcode]	Delete object section in current file
 :Wc3ObjectDuplicate [rawcode]	Duplicate object section in current file
 :Wc3ObjectRename [rawcode]	Rename object section rawcode in current file

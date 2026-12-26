@@ -189,4 +189,5 @@ run_spec spec_grep.lua
 run_spec spec_help.lua
 run_spec spec_toggles.lua
 run_spec spec_mapfiles.lua
+run_spec spec_objects.lua
 echo "all specs passed"

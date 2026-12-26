@@ -61,6 +61,12 @@
   `war3map.wtg` triggers/variables and opens the picked trigger in
   `:Wc3TriggerView`; `:Wc3TakeCodeOut` runs `wct_extract` with a toggle
   picker over the custom script/custom-text triggers.
+- Object tools: `:Wc3ObjectDiff [rawcode] [kind]` shows an object's
+  changed fields against the game's standard values (`wc3 tool
+  obj_values`, current vs standard); `:Wc3ObjectFind [kind] [query]`
+  searches standard and map objects by name or field condition (`wc3
+  tool obj_find`, e.g. `HP > 1000`, `Cool contains Fire`) and opens a
+  map section when there is one.
 - `:Wc3MapFiles` previews text map files' contents (binary files report
   their size), and has in-picker actions New file…, Import file…,
   Rename file… and Delete file… (plus Enter opens a file); actions

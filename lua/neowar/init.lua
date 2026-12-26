@@ -174,6 +174,11 @@ local function register_commands()
   cmd('Wc3ObjectBrowser', function(a) commands.object_browser(first_arg(a)) end,
     { nargs = '?', desc = "neowar: objects of the project/map (open one)",
       complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })
+  cmd('Wc3ObjectDiff', function(a) commands.object_diff(a.fargs) end,
+    { nargs = '*', complete = function(lead) return require('neowar.objbrowser').complete_rawcode(lead) end,
+      desc = "neowar: changed fields of an object vs the game's standard" })
+  cmd('Wc3ObjectFind', function(a) commands.object_find(a.fargs) end,
+    { nargs = '*', desc = 'neowar: find standard/map objects by name or field condition' })
   cmd('Wc3ObjectInfo', function(a) commands.object_info(a.fargs) end,
     { nargs = '*', desc = 'neowar: rawcodes resolved to names/kinds',
       complete = function(a) return require('neowar.objbrowser').complete_rawcode(a) end })

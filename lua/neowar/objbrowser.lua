@@ -799,6 +799,21 @@ function M.standards(kind_arg)
     end)
 end
 
+--- The project's entry for rawcode `code` (last root wins), or nil.
+--- Starts the server when needed.
+function M.find_project_entry(manifest_path, code)
+  if not ensure_server() then return nil end
+  local found = nil
+  for _, e in ipairs(entries_for_project(manifest_path)) do
+    if e.code == code then found = e end
+  end
+  return found
+end
+
+function M.open_entry(e)
+  return open_entry(e)
+end
+
 --- `:Wc3ObjectStandards` kind completion.
 function M.complete_kind(arglead)
   arglead = arglead or ''
