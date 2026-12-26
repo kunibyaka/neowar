@@ -441,68 +441,135 @@ function M.inline(opts)
 end
 
 -- ------------------------------------------------------------ Close blocks
+--
+-- As `registerCloseBlocks` in extension.js: watch Enter in insert mode,
+-- let it insert its newline (and any indent/auto-pair plugin act) first,
+-- then ask the server (`close`) for the opener on the line the cursor
+-- left and add what it lacks (a missing `then`/`do`, the closer). No
+-- `<CR>` mapping: a plain Enter and other plugins' Enter mappings stay
+-- exactly as they are.
 
-local cr_key = vim.api.nvim_replace_termcodes('<CR>', true, false, true)
-local confirm_key = vim.api.nvim_replace_termcodes('<C-y>', true, false, true)
+local pending = {} -- buf -> {id, line, col, count, opener} at Enter
 
---- On Enter after a block's opener: add a missing `then`/`do` and the
---- closer with the opener's indentation, cursor on the blank line
---- before it (mirrors `registerCloseBlocks` in extension.js).
-function M.enter(buf)
+--- Remember the cursor's line when Enter is pressed in insert mode.
+--- `buf` may be given instead of the key, for callers/tests.
+function M.record_enter(buf)
+  if not cfg().close_blocks then return end
   buf = buf or vim.api.nvim_get_current_buf()
-  if vim.fn.pumvisible() ~= 0 then
-    vim.api.nvim_feedkeys(confirm_key, 'nx', false)
+  if not vim.api.nvim_buf_is_valid(buf) or not vim.api.nvim_buf_is_loaded(buf) then
     return
   end
-  local ft = vim.bo[buf].filetype
-  if not CLOSE_LANGS[ft] or not vim.api.nvim_buf_is_valid(buf) then
-    vim.api.nvim_feedkeys(cr_key, 'nx', false)
-    return
+  if not CLOSE_LANGS[vim.bo[buf].filetype] then return end
+  if vim.fn.pumvisible() ~= 0 then return end
+  local win = -1
+  if vim.api.nvim_get_current_buf() == buf then
+    win = 0
+  else
+    win = vim.fn.bufwinid(buf)
+    if win == -1 then return end
   end
-  local win = vim.api.nvim_win_get_cursor(0)
-  local line, col = win[1] - 1, win[2]
+  local pos = vim.api.nvim_win_get_cursor(win)
+  local line, col = pos[1] - 1, pos[2]
   local opener = vim.api.nvim_buf_get_lines(buf, line, line + 1, false)[1] or ''
-  if not opener:sub(col + 1):match('^[ \t]*$') then
-    vim.api.nvim_feedkeys(cr_key, 'nx', false)
-    return
-  end
   local id = util.id_and_path(vim.api.nvim_buf_get_name(buf))
-  if server.state.tracked[id] == nil then
-    vim.api.nvim_feedkeys(cr_key, 'nx', false)
+  if id == '' or server.state.tracked[id] == nil then return end
+  pending[buf] = {
+    id = id, line = line, col = col, opener = opener,
+    count = vim.api.nvim_buf_line_count(buf),
+  }
+end
+
+--- After the newline landed (`TextChangedI`): if the Enter gave a blank
+--- line after its line, add the missing insert and/or closer there.
+function M.complete_enter(buf)
+  buf = buf or vim.api.nvim_get_current_buf()
+  local p = pending[buf]
+  if not p then return end
+  pending[buf] = nil
+  if not cfg().close_blocks then return end
+  if not vim.api.nvim_buf_is_valid(buf) or not vim.api.nvim_buf_is_loaded(buf) then
     return
   end
-  local v = M.content(id, line, 0, 'close', 1000)
-  if type(v) == 'table' and type(v.insert) == 'string' and v.insert ~= ''
-    and type(v.at) == 'number' then
-    local ok, byte = pcall(vim.str_byteindex, opener, 'utf-8', v.at, false)
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  -- Exactly one new line: not a multi-line mapping's expansion (e.g. an
+  -- auto-pair's `{` Enter), which did its own formatting.
+  if #lines ~= p.count + 1 then return end
+  if lines[p.line + 1] ~= p.opener:sub(1, p.col) then return end
+  local new_line = lines[p.line + 2]
+  if not new_line or not new_line:match('^[ \t]*$') then return end
+  local v = M.content(p.id, p.line, 0, 'close', 1000)
+  if type(v) ~= 'table' then return end
+  local opener_now = lines[p.line + 1]
+  local patched = opener_now
+  if type(v.insert) == 'string' and v.insert ~= '' and type(v.at) == 'number' then
+    local ok, byte = pcall(vim.str_byteindex, opener_now, 'utf-8', v.at, false)
     if ok then
-      local patched = opener:sub(1, byte) .. v.insert .. opener:sub(byte + 1)
-      vim.api.nvim_buf_set_lines(buf, line, line + 1, false, { patched })
+      patched = opener_now:sub(1, byte) .. v.insert .. opener_now:sub(byte + 1)
     end
   end
-  if type(v) ~= 'table' or type(v.closer) ~= 'string' or v.closer == '' then
-    vim.api.nvim_feedkeys(cr_key, 'nx', false)
+  local closer = type(v.closer) == 'string' and v.closer or ''
+  if patched == opener_now and closer == '' then return end
+  if not vim.bo[buf].modifiable then return end
+  local win = vim.fn.bufwinid(buf)
+  local cur = win ~= -1 and vim.api.nvim_win_get_cursor(win) or nil
+  if patched ~= opener_now then
+    vim.api.nvim_buf_set_lines(buf, p.line, p.line + 1, false, { patched })
+  end
+  if closer == '' then
+    if win ~= -1 and cur then pcall(vim.api.nvim_win_set_cursor, win, cur) end
     return
   end
-  -- The newline and closer are inserted together (no `<CR>` typeahead),
-  -- with the cursor on the blank line before the closer.
-  local base = opener:match('^[ \t]*') or ''
+  -- The new line is the row p.line + 1 (0-based): put the inner indent
+  -- there and the closer at the opener's indent under it, cursor inside.
+  local base = patched:match('^[ \t]*') or ''
   local sw = vim.bo[buf].shiftwidth
   if not sw or sw == 0 then sw = vim.bo[buf].tabstop or 4 end
   local unit = vim.bo[buf].expandtab and string.rep(' ', sw) or '\t'
   local indent = base .. unit
-  vim.api.nvim_buf_set_lines(buf, line + 1, line + 2, false, { indent, base .. v.closer })
-  vim.api.nvim_win_set_cursor(0, { line + 2, #indent })
+  vim.api.nvim_buf_set_lines(buf, p.line + 1, p.line + 2, false, { indent, base .. closer })
+  if win ~= -1 then
+    pcall(vim.api.nvim_win_set_cursor, win, { p.line + 2, #indent })
+  end
 end
 
---- Attach the buffer-local `<CR>` mapping on LSP attach, unless disabled.
-function M.on_attach(buf)
-  if not cfg().close_blocks then return end
-  vim.api.nvim_buf_set_keymap(buf, 'i', '<CR>', '', {
-    noremap = true, silent = true,
-    callback = function() M.enter(buf) end,
-    desc = 'neowar: close a block after its opener',
+--- Hooks installed once on the first attach (when `close_blocks` is on).
+function M.install()
+  if M._installed or not cfg().close_blocks then return end
+  M._installed = true
+  vim.on_key(function(key, typed)
+    if key ~= '\r' and typed ~= '\r' then return end
+    local mode = vim.api.nvim_get_mode().mode
+    if mode:sub(1, 1) ~= 'i' then return end
+    pcall(M.record_enter)
+  end)
+  local group = vim.api.nvim_create_augroup('neowar_close_blocks', { clear = true })
+  vim.api.nvim_create_autocmd('TextChangedI', {
+    group = group,
+    callback = function()
+      pcall(M.complete_enter, vim.api.nvim_get_current_buf())
+    end,
   })
+  vim.api.nvim_create_autocmd('InsertLeave', {
+    group = group,
+    callback = function(a)
+      -- Deferred so a TextChangedI still in flight sees an Enter just typed.
+      vim.schedule(function()
+        if pending[a.buf] then pending[a.buf] = nil end
+      end)
+    end,
+  })
+  vim.api.nvim_create_autocmd({ 'BufLeave', 'BufWipeout' }, {
+    group = group,
+    callback = function(a)
+      pending[a.buf] = nil
+    end,
+  })
+end
+
+--- First attach: install the hooks. (No buffer-local `<CR>` mapping is
+--- set: normal Enter, indentation and auto-pair plugins are untouched.)
+function M.on_attach(_buf)
+  M.install()
 end
 
 return M

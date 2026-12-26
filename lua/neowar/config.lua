@@ -60,8 +60,9 @@ M.defaults = {
   --- outside Neovim (the server watches and pushes File messages).
   build_on_external_change = false,
   --- Close a block on Enter after its opener (`loop` → `endloop`,
-  --- `if x` → `if x then` … `endif`, `{}`, Lua `end`; a buffer-local
-  --- `<CR>` mapping on JASS/Zinc/Lua/AngelScript buffers).
+  --- `if x` → `if x then` … `endif`, `{}`, Lua `end`; JASS/Zinc/Lua/
+  --- AngelScript). Enter inserts its newline normally first (indent and
+  --- auto-pair plugins keep working); the closer is added after it.
   close_blocks = true,
   --- Log level for `vim.notify` diagnostics of the plugin itself.
   log_level = vim.log.levels.WARN,

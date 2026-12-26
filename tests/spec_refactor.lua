@@ -53,55 +53,112 @@ end
 local original_content = refactor.content
 
 -- Block closer logic, independent of the binary's answer. Enter is sent
--- from real insert mode (`A<CR>`) so the cursor sits past the line's
--- last character, as it does when typing.
+-- from real insert mode (`A<CR>`); the headless loop does not fire
+-- TextChangedI for typed keys, so `complete_enter` (its handler) is
+-- called after the newline landed.
 local canned
 refactor.content = function(_, _, _, _)
   return canned
 end
-local cr = vim.api.nvim_replace_termcodes('<CR><Esc>', true, false, true)
+local cr = vim.api.nvim_replace_termcodes('<CR>', true, false, true)
+local esc = vim.api.nvim_replace_termcodes('<Esc>', true, false, true)
+local function enter_after_end(buf)
+  -- `A<CR>` (still in insert: TextChangedI would fire before InsertLeave);
+  -- the headless loop does not fire it, so call `complete_enter` by hand,
+  -- then leave insert mode.
+  vim.api.nvim_feedkeys('A' .. cr, 'tx', false)
+  refactor.complete_enter(buf)
+  vim.api.nvim_feedkeys(esc, 'tx', false)
+end
 
-local closer_buf = vim.api.nvim_create_buf(false, true)
-vim.api.nvim_buf_set_name(closer_buf, fixture .. '/src/closer.j')
-vim.bo[closer_buf].filetype = 'jass'
-vim.bo[closer_buf].expandtab = true
-vim.bo[closer_buf].shiftwidth = 4
-vim.api.nvim_buf_set_lines(closer_buf, 0, -1, false, {
+local function new_scratch(name, ft, lines_in)
+  local b = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_name(b, fixture .. '/src/' .. name)
+  vim.bo[b].filetype = ft
+  vim.bo[b].expandtab = true
+  vim.bo[b].shiftwidth = 4
+  vim.api.nvim_buf_set_lines(b, 0, -1, false, lines_in)
+  vim.api.nvim_win_set_buf(0, b)
+  server.state.tracked[util.id_and_path(fixture .. '/src/' .. name)] = ft
+  refactor.on_attach(b)
+  return b
+end
+
+-- Plain Enter (the server has nothing to close): one newline, no edits,
+-- no extra lines.
+local plain_buf = new_scratch('plainclose.j', 'jass', {
+  'function Plain takes nothing returns nothing',
+  '    call Foo()',
+  'endfunction',
+})
+canned = nil
+vim.api.nvim_win_set_cursor(0, { 2, 0 })
+enter_after_end(plain_buf)
+check(#lines(plain_buf) == 4, 'close: plain Enter makes just one new line')
+check(lines(plain_buf)[2] == '    call Foo()' and lines(plain_buf)[3] == ''
+  and lines(plain_buf)[4] == 'endfunction', 'close: plain Enter leaves the block intact')
+
+-- `loop` with a following line: the closer goes between, not over it.
+local closer_buf = new_scratch('closer.j', 'jass', {
   'function Bar takes nothing returns nothing',
   '    loop',
+  '        call Foo()',
+  '    endloop',
+  'endfunction',
 })
-vim.api.nvim_win_set_buf(0, closer_buf)
 server.state.tracked[util.id_and_path(fixture .. '/src/closer.j')] = 'jass'
-refactor.on_attach(closer_buf)
 canned = { closer = 'endloop', at = vim.NIL }
 vim.api.nvim_win_set_cursor(0, { 2, 0 })
-vim.api.nvim_feedkeys('A' .. cr, 'tx', false)
+enter_after_end(closer_buf)
+check(lines(closer_buf)[2] == '    loop', 'close: opener line kept')
 check(lines(closer_buf)[3] == '        ', 'close: blank indented line inside the block')
 check(lines(closer_buf)[4] == '    endloop', 'close: endloop at the opener\'s indent')
+check(lines(closer_buf)[5] == '        call Foo()', 'close: existing lines after stay')
+check(lines(closer_buf)[6] == '    endloop' and lines(closer_buf)[7] == 'endfunction',
+  'close: rest of the function intact')
 check(vim.api.nvim_win_get_cursor(0)[1] == 3, 'close: cursor on the blank line')
 
 -- `if` missing `then`: insert `" then"` at `at` and close with `endif`.
-local if_buf = vim.api.nvim_create_buf(false, true)
-vim.api.nvim_buf_set_name(if_buf, fixture .. '/src/ifclose.j')
-vim.bo[if_buf].filetype = 'jass'
-vim.bo[if_buf].expandtab = true
-vim.bo[if_buf].shiftwidth = 4
-vim.api.nvim_buf_set_lines(if_buf, 0, -1, false, {
+local if_buf = new_scratch('ifclose.j', 'jass', {
   'function Baz takes nothing returns nothing',
   '    if i > 0',
 })
-vim.api.nvim_win_set_buf(0, if_buf)
-server.state.tracked[util.id_and_path(fixture .. '/src/ifclose.j')] = 'jass'
-refactor.on_attach(if_buf)
 canned = { closer = 'endif', at = 12, insert = ' then' }
 vim.api.nvim_win_set_cursor(0, { 2, 0 })
-vim.api.nvim_feedkeys('A' .. cr, 'tx', false)
+enter_after_end(if_buf)
 check(lines(if_buf)[2] == '    if i > 0 then', 'close: inserts the missing then')
 check(lines(if_buf)[4] == '    endif', 'close: inserts endif')
 
+-- AngelScript at an ordinary line: nothing returned, Enter normal.
+local as_buf = new_scratch('plain.as', 'angelscript', {
+  'class Spell {',
+  '    void use(){}',
+  '}',
+})
+canned = nil
+vim.api.nvim_win_set_cursor(0, { 2, 0 })
+enter_after_end(as_buf)
+check(#lines(as_buf) == 4 and lines(as_buf)[3] == '' and lines(as_buf)[4] == '}',
+  'close: AngelScript plain Enter is normal')
+
+-- A multi-line mapping's expansion (auto-pair's `{` Enter) is left as is.
+local pair_buf = new_scratch('pair.as', 'angelscript', {
+  'class Spell {',
+  '    void use(){}',
+  '}',
+})
+canned = { closer = '}', at = vim.NIL }
+vim.api.nvim_win_set_cursor(0, { 2, 0 })
+refactor.record_enter(pair_buf)
+vim.api.nvim_buf_set_lines(pair_buf, 1, 2, false, { '    void use(){', '        ', '    }' })
+refactor.complete_enter(pair_buf)
+check(#lines(pair_buf) == 5 and lines(pair_buf)[3] == '        '
+  and lines(pair_buf)[4] == '    }', 'close: multi-line expansion left as is')
+
 refactor.content = original_content
-vim.api.nvim_buf_delete(closer_buf, { force = true })
-vim.api.nvim_buf_delete(if_buf, { force = true })
+for _, b in ipairs({ plain_buf, closer_buf, if_buf, as_buf, pair_buf }) do
+  vim.api.nvim_buf_delete(b, { force = true })
+end
 
 -- Probe for refactor support in the binary.
 local id = util.id_and_path(p)
