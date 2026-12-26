@@ -149,6 +149,9 @@ Classic (1.26a) game folder:
   `:Wc3AiScript` (the AI exported as its `.ai` JASS script),
   `:Wc3MergeMade`/`:Wc3MergeApply`/`:Wc3MergeDiscard` (a deprotected
   script's main/config beside the build's, and back),
+  `:Wc3Symbols [workspace] [query]` (Telescope picker over the current
+  file's document symbols or the project's workspace symbols with
+  kind/parent/source preview and Enter to jump),
   `:Wc3RefactorMove`/`:Wc3RefactorExtractFunction`/
   `:Wc3RefactorExtractLocal`/`:Wc3RefactorInline` (JASS refactorings,
   also as LSP code actions; block closers are inserted on Enter,

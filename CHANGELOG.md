@@ -95,6 +95,9 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- LSP navigation: `:Wc3Symbols [workspace] [query]` picks the current
+  file's document symbols or the project's workspace symbols (kind,
+  parent and source preview; Enter jumps to the symbol/file).
 - Test Map: `:Wc3TestMap [build]` accepts a build name (completion;
   `:Wc3TestMapLast` repeats the same build); on build failure or game
   failure the log is parsed into quickfix automatically (errors/warnings

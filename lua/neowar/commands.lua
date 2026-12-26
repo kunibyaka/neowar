@@ -536,6 +536,12 @@ function M.grep(query)
   return require('neowar.grep').open(query)
 end
 
+--- `:Wc3Symbols [workspace] [query]`: document or workspace symbols.
+function M.symbols(args)
+  return require('neowar.symbols').open(args)
+end
+
+
 --- `:Wc3Help`: contextual commands/keys for the current buffer.
 function M.help()
   return require('neowar.help').open()

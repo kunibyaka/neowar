@@ -74,7 +74,7 @@ local CODE_CMDS = {
   'Wc3TestLog', 'Wc3JassState', 'Wc3Fix', 'Wc3ExpandMacros',
   'Wc3Split', 'Wc3RefactorMove', 'Wc3RefactorExtractFunction',
   'Wc3RefactorExtractLocal', 'Wc3RefactorInline',
-  'Wc3Diagnostics', 'Wc3Grep', 'Wc3ProjectSettings',
+  'Wc3Diagnostics', 'Wc3Grep', 'Wc3ProjectSettings', 'Wc3Symbols',
 }
 
 local BNI_CMDS = {
