@@ -97,7 +97,7 @@ end
 
 local function context_lines(e, radius)
   local lines = nil
-  local buf = vim.fn.bufnr(e.open)
+  local buf = util.buf_for_file(e.open)
   if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
     lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   elseif not e.open:find('://', 1, true) then

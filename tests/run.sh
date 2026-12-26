@@ -183,6 +183,7 @@ run_spec spec_comment.lua
 run_spec spec_log.lua
 run_spec spec_agent.lua
 run_spec spec_ui.lua
+run_spec spec_hub.lua
 run_spec spec_diagnostics.lua
 run_spec spec_wts.lua
 run_spec spec_grep.lua

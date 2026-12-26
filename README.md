@@ -75,6 +75,25 @@ Classic (1.26a) game folder:
   `Apply all fixable fixes` editing the affected buffers unsaved),
   `:Wc3Help` (contextual cheatsheet for the current buffer: its keys,
   editor mappings and relevant `:Wc3*` commands),
+  `:Wc3Hub [project]` (optional project overview on demand — by default
+  a neogit-style single full-window buffer in its own tab, kind via
+  `hub.kind` — `wc3hub://<wc3.bni>`: foldable Project / Map / Builds &
+  Test / Diagnostics / Settings / Objects / Projects sections with live
+  counts, Enter actions and transient action menus — `b` build/test
+  menu, `t` Test Map, `d` diagnostics, `p` project, `m` map, `o`
+  objects, `s` settings form, `g` refresh, `?` help; live refresh on
+  server pushes, build/test finishes and settings writes; opening files,
+  diagnostics, the settings form or the object editor reuses the hub
+  window (the hub buffer is hidden; `q` in the editors returns to it,
+  `<C-^>` from a file, or `:Wc3Hub`); workspace projects switch in
+  place; `q` closes the hub tab; no persistent workbench layout — normal
+  files, buffers, splits, quickfix and pickers stay the primary
+  workflow),
+  `:Wc3SettingsForm [project]` (project settings as an editable form
+  buffer `wc3settings://<wc3.bni>`: rows edit in anchored inline popups
+  with `project_write` validation, add/remove build, choose game and
+  test build; `q` restores the previous buffer when opened in a host
+  split; keys via `keymaps.settings_form`),
   `:Wc3Wts [map-or-wts] [query]` (pick a `war3map.wts` string via
   `wc3 tool wts_list`: `TRIGSTR_<n>`, comment/origin, text preview;
   Enter opens the `.wts` at its `STRING` line; the `Edit a string
@@ -277,7 +296,9 @@ Classic (1.26a) game folder:
   backend; models open as MDL, binary forms converted, copy into the
   project), Extract Triggers (`:Wc3ExtractTriggers`), the AI editor
   (`:Wc3AiEditor` over a `.wai`'s sections) and the object field editor
-  (`:Wc3ObjectEditor`).
+  (`:Wc3ObjectEditor`; also opened in the hub window from `:Wc3Hub`,
+  where `q` returns to the hub).
+  The hub and settings form use the shared UI primitives in `ui.lua`.
 - **warraft.org declarations**: hover descriptions for the game's
   natives fetched and cached (`stdpath('state')/neowar/declarations.json`,
   shared with `wc3 mcp`), version-checked hourly.
@@ -353,10 +374,16 @@ Quick start:
    folder; point `[project] game=` at your Warcraft III folder
    (`:Wc3ChooseGame`).
 2. Edit code and the map's files as text — binary files open decoded.
-3. `:Wc3Build`, `:Wc3TestMap` to run it. `:checkhealth neowar`
-   diagnoses binary/game setup.
+3. `:Wc3Build`, `:Wc3TestMap` to run it (errors land in quickfix,
+   `:Wc3TestLog` opens the log, `neowar.statusline()` shows state);
+   `:Wc3Hub` is an optional overview on demand, `:Wc3SettingsForm` an
+   inline-edited settings form. `:checkhealth neowar` diagnoses
+   binary/game setup; type `:Wc3Help` for commands/keys that fit the
+   current buffer.
 
-Statusline integration: `require('neowar').statusline()` / `require('neowar').status()`.
+Statusline integration: `require('neowar').statusline()` / `require('neowar').status()` (also reports `test_running`, `last_build_result`, `last_test_result`).
+
+UI helpers & events: `require('neowar').ui` (theme-aware highlights, open kinds, foldable sections/tree nodes with icons and actions, transient menus, anchored inline input/choice popups, winbar, refresh bus), `.hub`, `.settings`, `.events`; `User` events `NeowarFile`, `NeowarStatus`, `NeowarBuildDone`, `NeowarTestStarted`, `NeowarTestDone`, `NeowarSettingsChanged` and `NeowarUiRefresh` carry data in `ev.data` (see `:h neowar-ui`).
 
 Pickers: `:Wc3Pick`, `:Wc3PickProject`, `:Wc3PickBuild`, `:Wc3PickMap`, `:Wc3PickObject` (vim.ui.select; also Telescope extension `neowar`: projects/maps/builds/objects).
 

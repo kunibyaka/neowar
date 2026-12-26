@@ -106,7 +106,7 @@ local function context_lines(it)
   local uri = it.uri or ''
   local path = select(2, util.id_and_path(uri))
   if path ~= '' then
-    local b = vim.fn.bufnr(path)
+    local b = util.buf_for_file(path)
     if b ~= -1 and vim.api.nvim_buf_is_loaded(b) then
       lines = vim.api.nvim_buf_get_lines(b, 0, -1, false)
     else

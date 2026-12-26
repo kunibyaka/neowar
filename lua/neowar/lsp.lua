@@ -22,6 +22,7 @@ local server = require('neowar.server')
 local util = require('neowar.util')
 local lang = require('neowar.lang')
 local manifest = require('neowar.manifest')
+local events = require('neowar.events')
 
 local pick = require('neowar.pick')
 
@@ -270,6 +271,13 @@ M.on_file_hook = nil
 
 local function on_file(msg)
   if M.on_file_hook then pcall(M.on_file_hook, msg) end
+  events.emit(events.FILE, {
+    id = msg.id,
+    path = select(2, util.id_and_path(msg.id)),
+    version = msg.version,
+    diagnostics = msg.diagnostics,
+    generated = msg.generated,
+  })
   if not state.initialized then
     state.buffered_files[msg.id] = msg
     return

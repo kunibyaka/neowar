@@ -87,7 +87,7 @@ function M.set_text(path, text, buf_hint)
     and vim.api.nvim_buf_get_name(buf_hint) == path then
     buf = buf_hint
   else
-    local found = vim.fn.bufnr(path)
+    local found = util.buf_for_file(path)
     if found ~= -1 and vim.api.nvim_buf_is_loaded(found) then buf = found end
   end
   local lines = vim.split(text:gsub('\r\n', '\n'), '\n', { plain = true })

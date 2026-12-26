@@ -92,6 +92,10 @@ local function register_commands()
     { nargs = '*', desc = 'neowar: search triggers and variables in the project' })
   cmd('Wc3StopTestMap', function() commands.stop_test_map() end,
     { desc = 'neowar: stop the running Test Map game' })
+  cmd('Wc3Hub', function(a) commands.hub(first_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: the WC3 hub (project status, actions, settings, object editor)' })
+  cmd('Wc3SettingsForm', function(a) commands.settings_form(first_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = "neowar: edit the project's settings as a form buffer" })
   cmd('Wc3ProjectInfo', function(a) commands.project_info(first_arg(a)) end,
     { nargs = '?', desc = 'neowar: project settings and Test Map state' })
   cmd('Wc3ProjectSettings', function(a) commands.project_settings(first_arg(a)) end,
@@ -346,6 +350,7 @@ function M.setup(user)
   local lang = require('neowar.lang')
   lang.register_filetypes()
   require('neowar.lsp').wire()
+  require('neowar.ui').setup()
   require('neowar.objects').register()
   require('neowar.commands').register_hex_autocmd()
   if config.get().build_on_save then
@@ -411,7 +416,10 @@ function M.status()
     busy = busy,
     busy_count = #busy,
     building = cmd._building == true,
+    test_running = cmd._test_job ~= nil,
     last_build = vim.deepcopy(cmd._last_build or {}),
+    last_build_result = vim.deepcopy(cmd._last_build_result or {}),
+    last_test_result = vim.deepcopy(cmd._last_test_result or {}),
     build_on_save = cfg.build_on_save == true,
     build_on_external_change = cfg.build_on_external_change == true,
   }
@@ -434,6 +442,10 @@ M.lsp = require('neowar.lsp')
 M.server = require('neowar.server')
 M.commands = require('neowar.commands')
 M.picker = require('neowar.picker')
+M.ui = require('neowar.ui')
+M.hub = require('neowar.hub')
+M.settings = require('neowar.settings')
+M.events = require('neowar.events')
 M._attached = attached
 
 return M

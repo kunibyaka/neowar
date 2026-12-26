@@ -42,7 +42,7 @@ local function skip_dir(name)
 end
 
 local function file_lines(path)
-  local buf = vim.fn.bufnr(path)
+  local buf = util.buf_for_file(path)
   if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
     return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   end

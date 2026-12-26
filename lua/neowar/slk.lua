@@ -242,7 +242,7 @@ function M.open(arg)
   local src_buf, src_path
   if arg and arg.path and arg.path ~= '' then
     src_path = vim.fn.expand(arg.path)
-    local buf = vim.fn.bufnr(src_path)
+    local buf = util.buf_for_file(src_path)
     if buf == -1 then
       vim.cmd.edit(vim.fn.fnameescape(src_path))
       buf = vim.api.nvim_get_current_buf()

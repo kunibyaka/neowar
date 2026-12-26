@@ -114,7 +114,7 @@ local function close_buffers_for(paths)
 end
 
 local function write_manifest_sources(manifest_path, raws)
-  local buf = vim.fn.bufnr(manifest_path)
+  local buf = util.buf_for_file(manifest_path)
   local text
   if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
     text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')

@@ -29,7 +29,11 @@ The plugin also auto-setups when sourced unless
 `map_page`, `image_page`, `warraft_url`, `query_timeout_ms`, `rename_warn_in_maps`,
 `image_command`, `build_dir`, `build_on_save`,
 `build_on_external_change`, `close_blocks` (default true), `log_level`,
-`keymaps`. See `neowar.config`. Pickers open in Telescope when it is
+`hub` (`hub = { kind = 'tab' }`; `:Wc3Hub` open kind: `tab`, `split`,
+`vsplit`, `split_above`, `float`, `replace` or `auto`; `tab` opens one
+full-window buffer in its own tab like neogit), `keymaps`
+(groups `trigger_view`, `objeditor`, `slk`, `ai`, `hub`,
+`settings_form`). See `neowar.config`. Pickers open in Telescope when it is
 installed, else in `vim.ui.select`'s handler; `:Telescope neowar`
 offers projects, maps, builds, objects, object_browser, standards,
 transitions, transitions_last, games, tools, extract_triggers, storage
@@ -60,6 +64,8 @@ COMMANDS					*neowar-commands*
 :Wc3Symbols [workspace] [query]  Document/workspace symbols picker (preview + jump)
 :Wc3CodeActions		LSP code actions (fixes/refactorings) picker; range works
 :Wc3Help			Contextual keys and commands for the current buffer
+:Wc3Hub [project]		The project dashboard buffer (sections, actions, menus, live refresh)
+:Wc3SettingsForm [project]	Project settings as an editable form buffer
 :Wc3Wts [map-or-wts] [query]	Pick a war3map.wts string; open its STRING line
 :Wc3Grep [--regex] [--ext=...] [--no-archives] [query]  Search project text + map archives (preview + jump)
 :Wc3JassState [seconds] [players=…] [chat=…] [spells=…]  Run the map's script without the game (jass_state)
@@ -182,6 +188,92 @@ COMMANDS					*neowar-commands*
 Not in neowar (no TUI form): the World Editor / model viewer /
 console / UI-editor webviews, the DAP debugger, background removal,
 and Publish to WarRaft. Their files edit as text forms.
+
+==============================================================================
+UI: HUB, SETTINGS FORM, EVENTS	*neowar-ui* *neowar-hub* *neowar-events*
+
+The native workflow is normal Neovim: edit files as usual, use the
+`:Wc3*` commands and pickers (Telescope/fzf-lua when present, else
+`vim.ui.select`), quickfix/signs/LSP, and optional plugins. neowar has
+no persistent workbench layout; its optional views open on demand and
+close back to your editor.
+
+`:Wc3Hub [project]` opens an optional project overview: by default a
+neogit-style single full-window buffer in its own tab (`hub.kind`
+chooses `tab`, `split`, `vsplit`, `split_above`, `float`, `replace` or
+`auto`). It is a scratch buffer `wc3hub://<wc3.bni>` (workspace view
+`wc3hub://-` when no project applies): a tinted hero line, foldable
+icon-decorated sections Project (wc3.bni, game, build scripts, code
+sources, UjAPI warnings), Map (collapsible roots, files, archive
+entries lazily listed via the server Fs API), Builds & Test (targets,
+last results, Test Map, logs, JASS state, toggles), Diagnostics
+(counts, entries, fixes), Settings (form/picker links), Objects
+(grouped by kind) and Projects (workspace switching). Enter runs the
+line action or folds; sections and nested nodes fold; actionable rows
+get a `›` bullet and mouse clicks act on rows too.
+
+Actions that open a view reuse the hub window, keeping the hub a
+single buffer: a file or diagnostic replaces it in the window (the hub
+buffer stays hidden: `<C-^>` or `:Wc3Hub` returns), and the settings
+form / object field editor replace it with `q` restoring the hub
+buffer. `q` in the hub itself closes the tab/buffer and returns to the
+previous tab, like neogit.
+  <CR>	open the line at the cursor / toggle a section or node
+  b	Build & Test action menu
+  t	Test Map
+  d	diagnostics picker
+  p	Project menu (settings, game, UjAPI, switch project, new…)
+  m	Map menu (files, units, doodads, regions, cameras, sounds,
+	imports, minimap icons, WTS, map images, derive)
+  o	Objects menu (choose, browser, new, standards, find, refs, diff)
+  s	settings form
+  g	refresh (re-read settings, objects and map listings)
+  ?	contextual help
+  q	close the hub tab/buffer
+Keys come from `keymaps.hub` (set a key to `false` to disable it).
+The hub follows `User` events and refreshes live; the object field
+editor opens in the hub window from the hub (`:Wc3ObjectEditor` still
+works on any object buffer).
+
+`:Wc3SettingsForm [project]` opens `wc3settings://<wc3.bni>`, the
+project settings as an editable form buffer: one actionable row per
+setting, Enter/`e` edits in an anchored inline popup (text `ui.input_at`
+or choices/flags `ui.choice_at`) with `project_write` validation, plus
+Choose game folder, Choose test build, Add/Remove build and open
+wc3.bni; `g` refreshes, `?` help, `q` closes (`keymaps.settings_form`).
+Rows whose section exists in `wc3.local.bni` are edited there. When
+opened into a host window (e.g. from the hub or a host split), `q`
+restores the buffer that was there instead of closing the window.
+`:Wc3ObjectEditor` fields likewise edit in the same inline popups and
+show an aligned `key = value` table with a header/footer; double-click
+a field to edit it.
+
+`require('neowar').ui` holds the small shared helpers: default
+highlights derived from the current colorscheme (`setup_highlights`,
+refreshed on `ColorScheme`), `open_buf(buf, kind, opts)` (`tab`,
+`split`, `split_above`, `vsplit`, `float`, `replace`, `auto`;
+`opts.win` targets a window, already shown buffers are focused),
+`ensure_buf`, `close_windows`, `render(buf, sections, opts)` (foldable
+sections and nested `children` tree nodes, icons, action bullets,
+highlights, cursor restoration by key), `toggle`, `toggle_node`,
+`goto_key`, `action_at`/`run`, `menu(opts)` (transient key menu),
+`input_at(win, opts, cb)` and `choice_at(win, opts, cb)` (anchored
+inline popups), `make_winbar`/`set_hints`, and the refresh bus
+`on_refresh`/`off_refresh`/`request_refresh`.
+`require('neowar').hub`, `.settings`, `.events` expose the rest.
+
+Public `User` events (`require('neowar').events`, data in `ev.data`):
+  NeowarFile			server pushed a File (id, path, version, diagnostics, generated)
+  NeowarStatus			server busy steps changed (steps)
+  NeowarBuildDone		build ended (manifest, root, build, code, stopped, quickfix, errors, output)
+  NeowarTestStarted		Test Map terminal opened (manifest, root, build, log)
+  NeowarTestDone		Test Map preparation failed or the game ended (manifest, root, build, phase, started, failed, stopped, code, errors, warnings, log)
+  NeowarSettingsChanged		settings file written (path)
+  NeowarUiRefresh		ask views to refresh
+`neowar.events.emit(name, data)` fires one; `neowar.events.on(name, fn)`
+subscribes. `require('neowar').status()` reports `server`, `busy`,
+`building`, `test_running`, `last_build`, `last_build_result`,
+`last_test_result`, `build_on_save` and `build_on_external_change`.
 
 ==============================================================================
 EDITING					*neowar-editing*

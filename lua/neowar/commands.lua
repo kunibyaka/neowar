@@ -9,6 +9,7 @@ local server = require('neowar.server')
 local protocol = require('neowar.protocol')
 local project = require('neowar.project')
 local manifest = require('neowar.manifest')
+local events = require('neowar.events')
 
 local pick = require('neowar.pick')
 
@@ -32,7 +33,7 @@ local function current_id()
 end
 
 local function manifest_text(path)
-  local buf = vim.fn.bufnr(path)
+  local buf = util.buf_for_file(path)
   if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
     return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
   end
@@ -182,6 +183,7 @@ end
 
 local building = false
 M._last_build = {} -- manifest path -> build name
+M._last_build_result = {} -- manifest path -> {code, stopped, quickfix, errors, at}
 M._building = false
 
 function M.complete_build(arglead)
@@ -210,19 +212,35 @@ function M.build(arg, name)
       project.save_files(root)
       building = true
       M._building = true
+      events.emit(events.REFRESH, {})
       local args = { 'build', '--project', root }
       if build_name and build_name ~= '' then args[#args + 1] = build_name end
       run_streaming(args, { cwd = root, title = 'WC3 Build' }, function(result)
         building = false
         M._building = false
+        local log = table.concat({ result.out or '', result.err or '' }, '')
         if result.stopped then
+          M._last_build_result[manifest_path] = {
+            stopped = true, code = result.code or -1, at = os.time(),
+          }
+          events.emit(events.BUILD_DONE, {
+            manifest = manifest_path, root = root, build = build_name or '',
+            stopped = true, code = result.code or -1, output = log,
+          })
           return util.notify('WC3: build stopped.', vim.log.levels.WARN)
         end
-        local log = table.concat({ result.out or '', result.err or '' }, '')
         local qf = set_build_quickfix(log, root, 'WC3 Build')
+        local n = 0
+        for _ in ('\n' .. log):gmatch('\nerror: ') do n = n + 1 end
+        M._last_build_result[manifest_path] = {
+          code = result.code, quickfix = qf, errors = n, at = os.time(),
+        }
+        events.emit(events.BUILD_DONE, {
+          manifest = manifest_path, root = root, build = build_name or '',
+          code = result.code, stopped = false, quickfix = qf, errors = n,
+          output = log,
+        })
         if result.code == 2 then
-          local n = 0
-          for _ in ('\n' .. log):gmatch('\nerror: ') do n = n + 1 end
           util.error(('WC3: built, with %d error%s in its script; %d quickfix item%s (see :copen / WC3 Build buffer)')
             :format(n, n == 1 and '' or 's', qf, qf == 1 and '' or 's'))
         elseif result.code == 0 then
@@ -310,6 +328,7 @@ function M.toggle_build_on_save(force)
   cfg.build_on_save = on == true
   if cfg.build_on_save then M.register_build_on_save() else M.unregister_build_on_save() end
   util.info('WC3: build on save: ' .. (cfg.build_on_save and 'on' or 'off'))
+  events.emit(events.REFRESH, {})
   return cfg.build_on_save
 end
 
@@ -359,6 +378,7 @@ function M.toggle_watch_build(force)
   cfg.build_on_external_change = on == true
   if cfg.build_on_external_change then M.register_watch_build() else M.unregister_watch_build() end
   util.info('WC3: build on external change: ' .. (cfg.build_on_external_change and 'on' or 'off'))
+  events.emit(events.REFRESH, {})
   return cfg.build_on_external_change
 end
 
@@ -374,6 +394,7 @@ end
 
 M._last_test = nil
 M._last_test_build = {}
+M._last_test_result = {} -- manifest path -> {phase, code, failed, stopped, errors, warnings, log, at}
 
 local function test_map_command(bin, root, build_name)
   local cmd = { bin, 'test' }
@@ -432,6 +453,7 @@ function M.test_map(arg, build_name)
       end
       building = true
       M._building = true
+      events.emit(events.REFRESH, {})
       local bin = server.find_cli()
       if not bin then
         building = false
@@ -447,13 +469,24 @@ function M.test_map(arg, build_name)
         vim.schedule(function()
           if running_job == job then running_job = nil end
           building = false
+          M._building = false
           if job.stopped then
+            events.emit(events.REFRESH, {})
             return util.notify('WC3: Test Map preparation stopped.', vim.log.levels.WARN)
           end
           if result.code ~= 0 then
             local raw = (result.stdout or '') .. (result.stderr or '')
             logs.write(log_path, raw)
             local e, w = test_map_quickfix(log_path, root, raw, 'WC3 Test Map (build)')
+            M._last_test_result[manifest_path] = {
+              phase = 'build', code = result.code, failed = true, errors = e,
+              warnings = w, log = log_path, at = os.time(),
+            }
+            events.emit(events.TEST_DONE, {
+              manifest = manifest_path, root = root, build = build or '',
+              phase = 'build', started = false, failed = true, code = result.code,
+              errors = e, warnings = w, log = log_path,
+            })
             local first = (result.stderr or ''):match('error: (.*)')
             local extra = (e + w) > 0 and (('; %d error(s), %d warning(s) in quickfix (:copen)'):format(e, w)) or ''
             return util.error('WC3: Test Map: '
@@ -461,6 +494,11 @@ function M.test_map(arg, build_name)
           end
           local ok, launch = pcall(vim.json.decode, result.stdout or '')
           if not ok or type(launch) ~= 'table' or not launch.program then
+            events.emit(events.TEST_DONE, {
+              manifest = manifest_path, root = root, build = build or '',
+              phase = 'launch', started = false, failed = true, code = result.code or -1,
+              log = log_path,
+            })
             return util.info('WC3 Test Map: ' .. (result.stdout or ''))
           end
           -- A previous failed game's log is closed when the next starts.
@@ -470,6 +508,9 @@ function M.test_map(arg, build_name)
           end
           local cmd = vim.list_extend({ launch.program }, launch.args or {})
           logs.record_last(log_path)
+          events.emit(events.TEST_STARTED, {
+            manifest = manifest_path, root = root, build = build or '', log = log_path,
+          })
           local rec
           rec = util.terminal_window(cmd, {
             cwd = launch.cwd,
@@ -478,12 +519,32 @@ function M.test_map(arg, build_name)
             on_log = function(p)
               logs.archive(p)
             end,
-            on_exit = function(_, r)
+            on_exit = function(code, r)
               if M._test_job == r then M._test_job = nil end
+              if r.stopped or code == 0 then
+                M._last_test_result[manifest_path] = {
+                  phase = 'game', code = code or 0, failed = false,
+                  stopped = r.stopped == true, log = log_path, at = os.time(),
+                }
+                events.emit(events.TEST_DONE, {
+                  manifest = manifest_path, root = root, build = build or '',
+                  phase = 'game', started = true, failed = false,
+                  stopped = r.stopped == true, code = code or 0, log = log_path,
+                })
+              end
             end,
             on_fail = function(code, r)
               M._test_failed = r
               local e, w = test_map_quickfix(log_path, root, nil, 'WC3 Test Map')
+              M._last_test_result[manifest_path] = {
+                phase = 'game', code = code or -1, failed = true,
+                errors = e, warnings = w, log = log_path, at = os.time(),
+              }
+              events.emit(events.TEST_DONE, {
+                manifest = manifest_path, root = root, build = build or '',
+                phase = 'game', started = true, failed = true, code = code or -1,
+                errors = e, warnings = w, log = log_path,
+              })
               local extra = (e + w) > 0
                 and ((' %d error(s), %d warning(s) in quickfix (:copen).'):format(e, w)) or ''
               util.notify(('WC3: the game stopped with code %s. Its log is in the terminal and saved (%s): :Wc3TestLog opens it, Y copies, q closes.%s')
@@ -636,6 +697,18 @@ function M.cd_project(arg)
 end
 
 
+--- `:Wc3Hub [project]`: the project dashboard/actions buffer.
+function M.hub(arg)
+  return require('neowar.hub').open(arg)
+end
+
+--- `:Wc3SettingsForm [project]`: project settings as an editable form.
+function M.settings_form(arg)
+  return require('neowar.settings').open_form(arg)
+end
+
+
+--- `:Wc3ProjectInfo`: project settings and Test Map state.
 function M.project_info(arg)
   project.pick_manifest(arg, "The settings of which project?", function(manifest_path)
     if not manifest_path then return end
@@ -1020,7 +1093,7 @@ local function merge_move(manifest_path, src_path, cb)
       local new_raws = vim.deepcopy(raws)
       new_raws[#new_raws + 1] = manifest.value(dir)
       local new_text = manifest.set(text, 'code', 'sources', new_raws)
-      local bbuf = vim.fn.bufnr(manifest_path)
+      local bbuf = util.buf_for_file(manifest_path)
       if bbuf ~= -1 and vim.api.nvim_buf_is_loaded(bbuf) then
         vim.api.nvim_buf_set_lines(bbuf, 0, -1, false,
           vim.split(new_text, '\n', { plain = true }))
@@ -1029,7 +1102,7 @@ local function merge_move(manifest_path, src_path, cb)
         util.write_file(manifest_path, new_text)
       end
     end
-    local oldbuf = vim.fn.bufnr(src_path)
+    local oldbuf = util.buf_for_file(src_path)
     if oldbuf ~= -1 then pcall(vim.api.nvim_buf_delete, oldbuf, { force = true }) end
     vim.cmd.edit(vim.fn.fnameescape(to))
     cb(to)
@@ -1047,7 +1120,7 @@ function M.merge_made(arg_path)
   if not src_path or not util.has_ext(src_path, 'j') then
     return util.notify('WC3: open a JASS file with main/config first.', vim.log.levels.WARN)
   end
-  if vim.fn.bufnr(src_path) == -1 then
+  if util.buf_for_file(src_path) == -1 then
     vim.cmd.edit(vim.fn.fnameescape(src_path))
   end
   if not merge_has_main_config(src_path) then
@@ -1335,7 +1408,7 @@ function M.split()
         if done.code ~= 0 then
           return util.error('WC3: ' .. ((done.err or ''):gsub('%s+$', '') or 'the split failed'))
         end
-        local b = vim.fn.bufnr(path)
+        local b = util.buf_for_file(path)
         if b ~= -1 then pcall(vim.api.nvim_buf_delete, b, { force = true }) end
         util.info(('WC3: %s split into %d files in %s/'):format(util.basename(path), #files, to))
       end)
@@ -1802,7 +1875,7 @@ function M.model_convert()
     data = args[2]
   else
     local text
-    local buf = vim.fn.bufnr(path)
+    local buf = util.buf_for_file(path)
     if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
       text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
     else

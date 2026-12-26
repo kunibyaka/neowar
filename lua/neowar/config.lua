@@ -42,6 +42,13 @@ M.defaults = {
   --- binary garbage (a terminal buffer cannot draw it). PNG/JPEG are left
   --- to image plugins; `:Wc3PreviewImage` reads every picture either way.
   image_page = true,
+  --- Open the hub in this way: `tab`, `split`, `vsplit`, `split_above`,
+  --- `float`, `replace` or `auto` (`vsplit` when wide, else `split`).
+  --- `:Wc3Hub [project]` opens the optional overview on the current
+  --- project (default: `tab`, a single full-window buffer like neogit).
+  hub = {
+    kind = 'tab',
+  },
   --- WarRaft's site for the game's declarations (hover descriptions,
   --- `@pure`, post links). `false` turns the fetching off.
   warraft_url = 'https://warraft.org',
@@ -69,14 +76,18 @@ M.defaults = {
   close_blocks = true,
   --- Log level for `vim.notify` diagnostics of the plugin itself.
   log_level = vim.log.levels.WARN,
-  --- Keymaps for buffer editors. Set a key to false to disable it.
+  --- Keymaps for buffer editors and views. Set a key to false to disable it.
   --- trigger_view keys: context,toggle,delete,copy,cut,paste,move_up,move_down,
   --- move_up_alt,move_down_alt,new_after,new_before,new_variable,convert,text,help,close
+  --- hub keys: open,build,test,diagnostics,project,map,objects,settings,refresh,help,close
+  --- settings_form keys: edit,edit_alt,refresh,help,close
   keymaps = {
     trigger_view = {},
     objeditor = {},
     slk = {},
     ai = {},
+    hub = {},
+    settings_form = {},
   },
 }
 

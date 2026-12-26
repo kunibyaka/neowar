@@ -37,7 +37,7 @@ local function ensure_server()
 end
 
 local function manifest_text(path)
-  local buf = vim.fn.bufnr(path)
+  local buf = util.buf_for_file(path)
   if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
     return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
   end
@@ -197,12 +197,9 @@ local function open_entry(e)
   pcall(vim.api.nvim_win_set_cursor, 0, { e.line, 0 })
 end
 
-local function show(id, entries)
-  if #entries == 0 then
-    return util.notify("WC3: no objects in this project's map files.")
-  end
-  -- Later roots replace earlier ones (the map layering): keep the
-  -- last entry per rawcode, then sort for a stable picker.
+--- Resolve `entries` into picker items (later roots replace earlier
+--- ones, as the map layering does; sorted by rawcode).
+local function build_items(entries, resolve_id, cb)
   local by_code, codes = {}, {}
   for _, e in ipairs(entries) do
     if not by_code[e.code] then codes[#codes + 1] = e.code end
@@ -211,7 +208,8 @@ local function show(id, entries)
   table.sort(codes)
   local ordered = {}
   for _, code in ipairs(codes) do ordered[#ordered + 1] = by_code[code] end
-  M.resolve(id, codes, function(resolved)
+  if #codes == 0 then return cb({}) end
+  M.resolve(resolve_id, codes, function(resolved)
     local items = {}
     for i, e in ipairs(ordered) do
       local r = resolved[e.code]
@@ -224,6 +222,7 @@ local function show(id, entries)
       local custom = e.parent ~= nil
       items[i] = {
         label = label .. '  — ' .. e.source,
+        code = e.code,
         entry = e,
         resolved = r,
         custom = custom,
@@ -231,38 +230,67 @@ local function show(id, entries)
         state = custom and 2 or 1,
       }
     end
-    pick.select(items, {
-      prompt = 'WC3 Objects — open:',
-      format_item = function(it) return it.label end,
-      only = {
-        {
-          id = 'custom', label = 'Custom only',
-          more = "The map's own objects (based on a standard one)",
-          test = function(it) return it.custom == true end,
-        },
-        {
-          id = 'changed', label = 'Changed only',
-          more = "The game's objects the map changes",
-          test = function(it) return it.changed == true end,
-        },
+    cb(items)
+  end)
+end
+
+local function item_preview(it)
+  local e, r = it.entry, it.resolved
+  local lines = {
+    'rawcode: ' .. tostring(e.code),
+    'name:    ' .. tostring((r and r.name) or '(unnamed)'),
+    'kind:    ' .. tostring((r and r.kind) or e.kind or '?'),
+    'state:   ' .. (it.custom and "custom (the map's own)" or "changed (the game's object changed)"),
+    'file:    ' .. tostring(e.inner or e.file or '?'),
+    'line:    ' .. tostring(e.line or '?'),
+  }
+  if e.parent then lines[#lines + 1] = 'base:    ' .. tostring(e.parent) end
+  if e.inner then lines[#lines + 1] = 'in map:  ' .. tostring(e.inner) end
+  return lines
+end
+
+--- The objects-of-`items` picker with the Custom/Changed switches.
+--- `on_pick(item)` gets the chosen item.
+function M.pick_items(items, opts, on_pick)
+  opts = opts or {}
+  pick.select(items, {
+    prompt = opts.prompt or 'WC3 Objects — open:',
+    format_item = function(it) return it.label end,
+    only = {
+      {
+        id = 'custom', label = 'Custom only',
+        more = "The map's own objects (based on a standard one)",
+        test = function(it) return it.custom == true end,
       },
-      preview = function(it)
-        local e, r = it.entry, it.resolved
-        local lines = {
-          'rawcode: ' .. tostring(e.code),
-          'name:    ' .. tostring((r and r.name) or '(unnamed)'),
-          'kind:    ' .. tostring((r and r.kind) or e.kind or '?'),
-          'state:   ' .. (it.custom and "custom (the map's own)" or "changed (the game's object changed)"),
-          'file:    ' .. tostring(e.inner or e.file or '?'),
-          'line:    ' .. tostring(e.line or '?'),
-        }
-        if e.parent then lines[#lines + 1] = 'base:    ' .. tostring(e.parent) end
-        if e.inner then lines[#lines + 1] = 'in map:  ' .. tostring(e.inner) end
-        return lines
-      end,
-      preview_title = 'Object',
-    }, function(picked)
-      if picked and picked.entry then open_entry(picked.entry) end
+      {
+        id = 'changed', label = 'Changed only',
+        more = "The game's objects the map changes",
+        test = function(it) return it.changed == true end,
+      },
+    },
+    preview = item_preview,
+    preview_title = opts.preview_title or 'Object',
+  }, function(picked)
+    if picked and picked.entry and on_pick then on_pick(picked) end
+  end)
+end
+
+--- Every object of a project's map roots with names resolved:
+--- `cb(items, err)`. Starts the language server when needed.
+function M.collect(manifest_path, cb)
+  if not ensure_server() then return cb({}, 'cannot start wc3 server') end
+  local ok, entries = pcall(M.entries_for_project, manifest_path)
+  if not ok then return cb({}, tostring(entries)) end
+  build_items(entries, manifest_path, cb)
+end
+
+local function show(id, entries)
+  if #entries == 0 then
+    return util.notify("WC3: no objects in this project's map files.")
+  end
+  build_items(entries, id, function(items)
+    M.pick_items(items, nil, function(picked)
+      open_entry(picked.entry)
     end)
   end)
 end
@@ -283,7 +311,7 @@ local function manifest_roots(manifest_path)
 end
 
 --- Every object entry of a project's map roots, in root order.
-local function entries_for_project(manifest_path)
+function M.entries_for_project(manifest_path)
   local entries = {}
   for _, p in ipairs(manifest_roots(manifest_path)) do
     local st = vim.uv.fs_stat(p)
@@ -294,6 +322,10 @@ local function entries_for_project(manifest_path)
     end
   end
   return entries
+end
+
+local function entries_for_project(manifest_path)
+  return M.entries_for_project(manifest_path)
 end
 
 --- `:Wc3ObjectBrowser [project-or-map|rawcode]`: pick an object and

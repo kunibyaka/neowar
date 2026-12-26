@@ -2,6 +2,48 @@
 
 ## Unreleased
 
+- Native-workflow cleanup: the persistent workbench layout (modes,
+  sidebar/tray, main tabs and tasks) was dropped; normal files, buffers,
+  splits, quickfix, commands and pickers remain the primary workflow.
+- Optional `:Wc3Hub` overview on demand as a neogit-style single
+  full-window buffer in its own tab by default (`hub.kind` configurable)
+  with hero status, foldable icon sections (Project, Map with
+  collapsible roots, Builds & Test, Diagnostics, Settings, Objects
+  grouped by kind, Projects), action menus, mouse clicks and live
+  refresh; actions that open files, diagnostics, the settings form or
+  the object editor reuse the hub window (the editors restore the hub
+  buffer on `q`, `q` in the hub closes its tab) instead of splitting the
+  screen; buffer-scoped winbars follow buffer changes in the window.
+- `:Wc3SettingsForm` form buffer and inline editing in the settings
+  form / object field editor (anchored input and choice popups,
+  `ui.input_at` / `ui.choice_at`); object editor shows an aligned
+  table, header, footer key hints and double-click editing.
+- Theme-aware UI helpers (`ui.lua`): highlight groups derived from the
+  colorscheme, icons/type glyphs, foldable sections and nested nodes,
+  transient menus, open kinds, winbars and refresh bus; `NeowarFile`,
+  `NeowarStatus`, `NeowarBuildDone`, `NeowarTestStarted`,
+  `NeowarTestDone`, `NeowarSettingsChanged`, `NeowarUiRefresh` events
+  and `neowar.ui`/`.hub`/`.settings`/`.events` API; `status()` adds
+  `test_running`, `last_build_result` and `last_test_result`; exact
+  file-buffer lookups (`util.buf_for_file`) so UI URIs containing a path
+  never shadow the file's own buffer.
+- Shared UI layer (`lua/neowar/ui.lua`): open kinds (tab/splits/float/
+  replace/auto), foldable sections with cursor-kept re-renders, per-line
+  actions and highlights, transient action menus, winbar title/hints,
+  and a refresh bus; `:Wc3Hub [project]` dashboard buffer with Project /
+  Map / Builds & Test / Diagnostics / Settings / Objects / Projects
+  sections, live counts, build/test/project/map/objects menus, auto
+  refresh on events, workspace project switching and the object field
+  editor opened in the hub's window; `:Wc3SettingsForm [project]` settings
+  form buffer with `project_write` validation, builds/game/test build
+  actions; public `User` events (`NeowarFile`, `NeowarStatus`,
+  `NeowarBuildDone`, `NeowarTestStarted`, `NeowarTestDone`,
+  `NeowarSettingsChanged`, `NeowarUiRefresh`) and `neowar.ui`/`.hub`/
+  `.settings`/`.events` API; `status()` adds `test_running`,
+  `last_build_result` and `last_test_result`; `config.hub.kind` and
+  `keymaps.hub`/`settings_form`; exact file-buffer lookups
+  (`util.buf_for_file`) so UI URIs containing a path never shadow the
+  file's own buffer.
 - Initial implementation: pure-Lua Neovim plugin over `wc3 server`
   (binary protocol client, in-process LSP shim, binary-files-as-text
   buffers, `:Wc3*` commands, warraft.org declarations, `:Wc3BuildServer`).

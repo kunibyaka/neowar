@@ -11,6 +11,7 @@
 
 local protocol = require('neowar.protocol')
 local util = require('neowar.util')
+local events = require('neowar.events')
 
 local M = {}
 
@@ -153,6 +154,7 @@ local function dispatch(kind, body)
   elseif msg.kind == 'status' then
     M.state.status = msg.steps
     if M.on_status then M.on_status(msg.steps) end
+    events.emit(events.STATUS, { steps = msg.steps })
   elseif msg.kind == 'wanted' then
     if M.on_wanted then M.on_wanted(msg.names) end
   elseif msg.kind == 'tiles_lost' then

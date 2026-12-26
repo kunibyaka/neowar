@@ -133,6 +133,15 @@ function M.id_and_path(uri)
     local path = uri:sub(10)
     if path:sub(1, 2) == '//' then path = path:sub(2) end
     return uri, path
+  elseif uri:sub(1, 9) == 'wc3hub://' then
+    local path = uri:sub(10)
+    if path:sub(1, 2) == '//' then path = path:sub(2) end
+    if path == '-' then path = '' end
+    return uri, path
+  elseif uri:sub(1, 14) == 'wc3settings://' then
+    local path = uri:sub(15)
+    if path:sub(1, 2) == '//' then path = path:sub(2) end
+    return uri, path
   end
   return uri, ''
 end
@@ -150,6 +159,31 @@ function M.uri_of(id)
     return 'wc3map://' .. id
   end
   return vim.uri_from_fname(id)
+end
+
+--- A buffer whose name is exactly `name`, or -1.
+function M.find_buf_name(name)
+  if not name or name == '' then return -1 end
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(b) and vim.api.nvim_buf_get_name(b) == name then
+      return b
+    end
+  end
+  return -1
+end
+
+--- The loaded buffer for a real file path: its plain path or the
+--- binary-as-text / map-member URI. Exact names only (unlike
+--- `vim.fn.bufnr(path)`, which also matches UI URIs containing the
+--- path such as `wc3hub://<manifest>`).
+function M.buf_for_file(path)
+  if not path or path == '' then return -1 end
+  if path:find('://', 1, true) then return M.find_buf_name(path) end
+  for _, want in ipairs({ path, 'wc3obj://' .. path, 'wc3map://' .. path }) do
+    local b = M.find_buf_name(want)
+    if b ~= -1 then return b end
+  end
+  return -1
 end
 
 --- A scratch (side) buffer showing `text`, named `name`, filetype `ft`.

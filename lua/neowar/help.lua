@@ -53,6 +53,23 @@ local VIEW_KEYS = {
     'JASS state (JSON) buffer:',
     '  TODO/read only preview; :q closes',
   },
+  wc3hub = {
+    'WC3 Hub keys (single full-window buffer in its own tab):',
+    '  <CR>      open the thing at the cursor / toggle a section',
+    '  b         Build & Test menu        t  Test Map',
+    '  d         diagnostics picker       p  Project menu',
+    '  m         Map tools menu           o  Objects menu (object editor)',
+    '  s         settings form            g  refresh',
+    '  ?         help                     q  close the hub tab',
+    '  Files, diagnostics, the settings form and the object editor open',
+    '  in the same window; q/back from the editors returns to the hub.',
+  },
+  wc3settings = {
+    'Project Settings form keys:',
+    '  <CR>/e    edit the row at the cursor',
+    '  g         refresh                  q  close',
+    '  ?         help',
+  },
 }
 
 local CODE_FTS = {
@@ -67,6 +84,24 @@ local OBJECT_FTS = {
 local GENERIC_CMDS = {
   'Wc3Pick', 'Wc3Help', 'Wc3Diagnostics', 'Wc3Grep', 'Wc3ProjectSettings',
   'Wc3TestMap', 'Wc3TestLog', 'Wc3Build', 'Wc3Preflight', 'Wc3Status', 'Wc3ServerLog',
+  'Wc3Hub',
+}
+
+local HUB_CMDS = {
+  'Wc3Hub', 'Wc3Build', 'Wc3BuildLast', 'Wc3TestMap', 'Wc3TestLog',
+  'Wc3Diagnostics', 'Wc3Grep', 'Wc3ProjectSettings', 'Wc3SettingsForm',
+  'Wc3ProjectInfo', 'Wc3ChooseGame', 'Wc3AllSettings',
+  'Wc3ObjectBrowser', 'Wc3ObjectEditor', 'Wc3ObjectNew', 'Wc3ObjectStandards',
+  'Wc3ObjectFind', 'Wc3ObjectDiff', 'Wc3MapFiles', 'Wc3Units', 'Wc3Doodads',
+  'Wc3Regions', 'Wc3Cameras', 'Wc3Sounds', 'Wc3Imports', 'Wc3MinimapIcons',
+  'Wc3Wts', 'Wc3Preflight', 'Wc3MissingAssets', 'Wc3JassState', 'Wc3GamePlay',
+  'Wc3TriggerSearch', 'Wc3TriggerView', 'Wc3AiEditor', 'Wc3SlkTable',
+  'Wc3Ujapi', 'Wc3Pick', 'Wc3PickProject',
+}
+
+local SETTINGS_CMDS = {
+  'Wc3SettingsForm', 'Wc3ProjectSettings', 'Wc3ProjectInfo', 'Wc3AllSettings',
+  'Wc3ChooseGame', 'Wc3Build', 'Wc3TestMap', 'Wc3Grep', 'Wc3Pick',
 }
 
 local CODE_CMDS = {
@@ -131,6 +166,8 @@ local function is_context(buf)
     ['wc3slk://'] = 'wc3slk',
     ['wc3log://'] = 'wc3log',
     ['wc3state://'] = 'wc3state',
+    ['wc3hub://'] = 'wc3hub',
+    ['wc3settings://'] = 'wc3settings',
   }
   for p, k in pairs(prefixes) do
     if name:sub(1, #p) == p then return k end
@@ -174,6 +211,8 @@ function M.lines(buf)
   elseif ctx == 'wc3ai' then add_cmds(AI_CMDS)
   elseif ctx == 'wc3slk' then add_cmds(SLK_CMDS)
   elseif ctx == 'wc3field' then add_cmds(OBJ_CMDS)
+  elseif ctx == 'wc3hub' then add_cmds(HUB_CMDS)
+  elseif ctx == 'wc3settings' then add_cmds(SETTINGS_CMDS)
   elseif ctx == 'wc3log' or ctx == 'wc3state' then
     -- generic commands only
   end

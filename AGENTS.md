@@ -15,6 +15,8 @@ from <https://github.com/WarRaft/wc3-rs>. No other runtime deps.
 | `lua/neowar/commands.lua` | All `:Wc3*` commands |
 | `lua/neowar/triggers.lua` | Trigger editor buffers (view/tree/ops/dialogs) + custom-script pieces |
 | `lua/neowar/ai.lua` | AI editor view, condition ops (view/choices/edit/catalog), `.ai` export |
+| `lua/neowar/ui.lua`, `hub.lua`, `events.lua` | Shared UI primitives (open kinds, sections, menus, buffer winbars, refresh bus), `:Wc3Hub` single-buffer dashboard (own tab by default, same-window actions), public `User` events/API |
+| `lua/neowar/settings.lua` | Project settings picker and `:Wc3SettingsForm` form buffer |
 | `lua/neowar/sections.lua` | BNI-section reading shared by the AI and object editors |
 | `lua/neowar/objeditor.lua` | Object field editor buffer over an object file's text form |
 | `lua/neowar/slk.lua` | SLK table grid buffer |

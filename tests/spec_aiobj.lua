@@ -166,9 +166,28 @@ if args and not args[1] then
   local otext = table.concat(vim.api.nvim_buf_get_lines(ov, 0, -1, false), '\n')
   check(otext:find('_parent = hfoo', 1, true) ~= nil, 'object editor: fields listed')
 
+  local function submit_popup(value)
+    local pb = nil
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_get_config(w).relative ~= '' then
+        local b = vim.api.nvim_win_get_buf(w)
+        if b ~= ov then pb = b end
+      end
+    end
+    if not pb then return false end
+    vim.api.nvim_buf_set_lines(pb, 0, -1, false, { value })
+    local cb = nil
+    for _, km in ipairs(vim.api.nvim_buf_get_keymap(pb, 'n')) do
+      if km.lhs == '<CR>' then cb = km.callback end
+    end
+    if not cb then return false end
+    pcall(cb)
+    return true
+  end
+
   vim.api.nvim_win_set_cursor(0, { 2, 0 }) -- the _parent row
-  input_queue = { 'ogru' }
   vim.api.nvim_feedkeys('e', 'x', false)
+  check(submit_popup('ogru'), 'object editor: inline value popup opens')
   vim.wait(2000, function()
     return table.concat(vim.api.nvim_buf_get_lines(ost.src_buf, 0, -1, false), '\n')
       :find('_parent=ogru', 1, true) ~= nil
@@ -177,8 +196,8 @@ if args and not args[1] then
   check(edited:find('_parent=ogru', 1, true) ~= nil, 'object editor: a field value edited')
 
   vim.api.nvim_win_set_cursor(0, { 2, 0 })
-  input_queue = { 'h009' }
   vim.api.nvim_feedkeys('r', 'x', false)
+  check(submit_popup('h009'), 'object editor: inline rawcode popup opens')
   vim.wait(2000, function()
     return table.concat(vim.api.nvim_buf_get_lines(ost.src_buf, 0, -1, false), '\n')
       :find('[h009]', 1, true) ~= nil

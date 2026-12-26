@@ -6,6 +6,7 @@
 
 local util = require('neowar.util')
 local manifest = require('neowar.manifest')
+local events = require('neowar.events')
 
 local pick = require('neowar.pick')
 
@@ -136,7 +137,7 @@ M.LOCAL = 'wc3.local.bni'
 
 --- A settings file's text: the loaded buffer (saved or not), else disk.
 function M.text_of(path)
-  local buf = vim.fn.bufnr(path)
+  local buf = util.buf_for_file(path)
   if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
     return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
   end
@@ -163,7 +164,7 @@ end
 --- Put `text` into `path`'s loaded buffer, if any (keeping the cursor's
 --- line as far as it can), else leave it to the caller to write.
 function M.set_buffer_text(path, text)
-  local buf = vim.fn.bufnr(path)
+  local buf = util.buf_for_file(path)
   if buf == -1 or not vim.api.nvim_buf_is_loaded(buf) then return false end
   local before = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
   if before == text then
@@ -182,6 +183,7 @@ function M.write_settings(path, text)
   local ok, err = util.write_file(path, text)
   if not ok then return nil, err end
   M.set_buffer_text(path, text)
+  events.emit(events.SETTINGS_CHANGED, { path = path })
   return true
 end
 
@@ -277,7 +279,7 @@ function M.choose_game(manifest_path, cb)
   local root = util.dirname(manifest_path)
   local function write(picked)
     local doc_text
-    local buf = vim.fn.bufnr(manifest_path)
+    local buf = util.buf_for_file(manifest_path)
     if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
       doc_text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
     else
@@ -301,6 +303,7 @@ function M.choose_game(manifest_path, cb)
       diff.end_ + (diff.end_ == diff.start and 0 or 0), false, diff.lines)
     vim.bo[target_buf].modified = true
     pcall(vim.api.nvim_buf_call, target_buf, function() vim.cmd.write() end)
+    events.emit(events.SETTINGS_CHANGED, { path = manifest_path })
     cb(true)
   end
   require('neowar.game').pick({
