@@ -59,6 +59,10 @@ M.defaults = {
   --- Rebuild the map (debounced) when a project file changes on disk
   --- outside Neovim (the server watches and pushes File messages).
   build_on_external_change = false,
+  --- Close a block on Enter after its opener (`loop` → `endloop`,
+  --- `if x` → `if x then` … `endif`, `{}`, Lua `end`; a buffer-local
+  --- `<CR>` mapping on JASS/Zinc/Lua/AngelScript buffers).
+  close_blocks = true,
   --- Log level for `vim.notify` diagnostics of the plugin itself.
   log_level = vim.log.levels.WARN,
   --- Keymaps for buffer editors. Set a key to false to disable it.

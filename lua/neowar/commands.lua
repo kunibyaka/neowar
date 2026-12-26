@@ -1145,7 +1145,7 @@ function M.split()
         :format(util.basename(path), #files, util.basename(to), table.concat(parts, ', '), functions),
     }, function(choice)
       if choice ~= 'Split' then return end
-      project.run_wc3({ 'split', path, '--to', to }, { cwd = util.dirname(path) }, function(done)
+      project.run_wc3({ 'split', path, '--to', to, '--remove' }, { cwd = util.dirname(path) }, function(done)
         if done.code ~= 0 then
           return util.error('WC3: ' .. ((done.err or ''):gsub('%s+$', '') or 'the split failed'))
         end
@@ -2126,7 +2126,7 @@ function M.asset_plan(arg)
   if not file then return util.notify('WC3: which model or texture? (:Wc3AssetPlan <file>)') end
   local root = util.manifest_of(file)
   local folder = root and util.dirname(root) or vim.uv.cwd()
-  project.run_wc3({ 'asset-plan', file, folder }, { cwd = folder }, function(r)
+  project.run_wc3({ 'asset-plan', folder, file }, { cwd = folder }, function(r)
     if r.code ~= 0 then return util.error('WC3: ' .. ((r.err or ''):gsub('%s+$', ''))) end
     local lines = vim.split(r.out or '', '\n', { plain = true })
     util.float(lines, { title = 'WC3: Asset plan', enter = true })
@@ -2616,6 +2616,13 @@ function M.custom_piece(arg) require('neowar.triggers').open_piece_command(arg) 
 function M.convert_custom_text() require('neowar.triggers').convert_custom_command() end
 function M.ai_editor(arg) require('neowar.ai').open(arg) end
 function M.ai_script() require('neowar.ai').script() end
+
+-- Refactorings and block auto-closing (implementation in `refactor.lua`).
+
+function M.refactor_move(opts) require('neowar.refactor').move_to_file(opts) end
+function M.refactor_extract_function(opts) require('neowar.refactor').extract_function(opts) end
+function M.refactor_extract_local(opts) require('neowar.refactor').extract_local(opts) end
+function M.refactor_inline(opts) require('neowar.refactor').inline(opts) end
 
 M._views = {}
 

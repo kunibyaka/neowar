@@ -200,6 +200,18 @@ local function register_commands()
     { nargs = '?', desc = 'neowar: open a trigger\'s custom-script piece (or header)' })
   cmd('Wc3ConvertCustomText', function() commands.convert_custom_text() end,
     { desc = 'neowar: convert the trigger to custom text' })
+  cmd('Wc3RefactorMove', function(a)
+    commands.refactor_move({ name = a.fargs[1], to = a.fargs[2] })
+  end, { nargs = '*', desc = 'neowar: move a JASS declaration to another file' })
+  cmd('Wc3RefactorExtractFunction', function(a)
+    commands.refactor_extract_function({ name = a.fargs[1] })
+  end, { nargs = '?', desc = 'neowar: extract selected JASS lines to a function' })
+  cmd('Wc3RefactorExtractLocal', function(a)
+    commands.refactor_extract_local({ name = a.fargs[1] })
+  end, { nargs = '?', desc = 'neowar: extract a selected JASS expression to a local' })
+  cmd('Wc3RefactorInline', function()
+    commands.refactor_inline()
+  end, { desc = 'neowar: inline a JASS local, call or function' })
 end
 
 local done = false

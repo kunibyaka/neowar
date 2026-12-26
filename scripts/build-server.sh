@@ -40,7 +40,7 @@ for r in wc3-rs mdx-rs parser-rs jass-rs zinc-rs lua-rs as-rs as-cpp \
          bni-rs slk-rs wts-rs w3abdhqtu-rs w3c-rs w3e-rs w3i-rs w3r-rs \
          w3s-rs wai-rs wct-rs wpm-rs imp-rs mmp-rs w3g-rs shd-rs doo-rs \
          wtg-rs w3o-rs txt2-rs fdf-rs storm-rs casc-rs wc3-build blp-rs \
-         wc3-mcp rmbg-rs jass-vm wc3-run; do
+         wc3-mcp rmbg-rs jass-vm jass-state wc3-run; do
   clone "$r"
 done
 

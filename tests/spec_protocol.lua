@@ -93,6 +93,30 @@ local with_sources = manifest.set(bni, 'code', 'sources', { 'src', manifest.valu
 check(with_sources:find('sources=src,') == nil and with_sources:find('sources=triggers', 1, true) ~= nil,
   'manifest set appends')
 
+-- Convert: quality is a u8, the longest side a u32 (`Convert` in
+-- protocol.rs; a `u8` there desynced every later field).
+local cv = protocol.encode.convert(11, 'a.png', 'blp', 90, 1024, 'img')
+check(cv:byte(5) == protocol.KIND.CONVERT, 'convert kind')
+local cvr = protocol.reader(cv:sub(6))
+check(cvr:u32() == 11 and cvr:string() == 'a.png' and cvr:string() == 'blp'
+  and cvr:u8() == 90 and cvr:u32() == 1024 and cvr:bytes() == 'img', 'convert fields')
+
+-- Tiles lost and kept, the kind numbers and field orders of protocol.rs
+-- (138: root, table, tiles; 13: request, root).
+check(protocol.KIND.KEEP_TILES == 13, 'keep tiles kind 13')
+check(protocol.KIND.TILES_LOST == 138, 'tiles lost kind 138')
+local kt = protocol.encode.keep_tiles(7, '/p')
+check(kt:byte(5) == 13, 'keep tiles frame kind')
+local ktr = protocol.reader(kt:sub(6))
+check(ktr:u32() == 7 and ktr:string() == '/p', 'keep tiles fields')
+local tw = protocol.writer()
+tw:string('/p'):string('/p/map/TerrainArt/Terrain.slk')
+tw:list_count(2):string('Oaby=0,0,1'):string('Ldrt=1,0,0')
+local tl = protocol.decode(protocol.KIND.TILES_LOST, table.concat(tw.parts))
+check(tl ~= nil and tl.kind == 'tiles_lost', 'tiles lost decode kind')
+check(tl.root == '/p' and tl.table == '/p/map/TerrainArt/Terrain.slk', 'tiles lost root/table')
+check(#tl.tiles == 2 and tl.tiles[1] == 'Oaby=0,0,1' and tl.tiles[2] == 'Ldrt=1,0,0', 'tiles lost tiles')
+
 -- Unknown kind decodes to nil (skipped, never fatal).
 check(protocol.decode(200, 'anything') == nil, 'unknown kind skipped')
 

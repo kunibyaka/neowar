@@ -28,7 +28,8 @@ Classic (1.26a) game folder:
   completion), signature help, formatting, folding, inlay hints
   (object-field names and types, header settings), document colors,
   document links, code actions (diagnostic fixes, the server's Fix
-  actions, whole-file Fix) and code lenses (Build buttons in
+  actions, whole-file Fix, and JASS refactorings: Move to File,
+  Extract to Function, Extract to Local, Inline) and code lenses (Build buttons in
   `wc3.bni`, the generated-script note). Works with any completion
   engine / Trouble / Telescope setup the user already has.
 - **Languages**: JASS + vJASS-in-`.j` (and `.vj`, a common toolchain
@@ -78,7 +79,11 @@ Classic (1.26a) game folder:
   `:Wc3AiEditor` (the AI's sections with condition/catalog/edit menus),
   `:Wc3AiScript` (the AI exported as its `.ai` JASS script),
   `:Wc3MergeMade`/`:Wc3MergeApply`/`:Wc3MergeDiscard` (a deprotected
-  script's main/config beside the build's, and back), and
+  script's main/config beside the build's, and back),
+  `:Wc3RefactorMove`/`:Wc3RefactorExtractFunction`/
+  `:Wc3RefactorExtractLocal`/`:Wc3RefactorInline` (JASS refactorings,
+  also as LSP code actions; block closers are inserted on Enter,
+  configurable with `close_blocks = false`), and
   `:Wc3BuildServer` (below).
 - **Buffer editors (phase 2)**: the trigger editor as buffers
   (`:Wc3TriggerView` — tree + trigger view over `TRIGGER_VIEW/EDIT/
@@ -93,6 +98,10 @@ Classic (1.26a) game folder:
 - **warraft.org declarations**: hover descriptions for the game's
   natives fetched and cached (`stdpath('state')/neowar/declarations.json`,
   shared with `wc3 mcp`), version-checked hourly.
+- **tiles.bni**: when a map's own `Terrain.slk` is gone and its tiles'
+  pathing differed from the game's, the server's `TilesLost` push asks
+  whether to keep them (`Keep in tiles.bni` answers `KeepTiles`; or
+  `Use the Game's`).
 
 Deliberately not in neowar (no TUI form; removed from the plans):
 the WebGL panels (World Editor, model viewer, in-game UI editor,

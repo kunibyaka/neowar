@@ -37,6 +37,7 @@ M.on_file = nil
 M.on_legend = nil
 M.on_status = nil
 M.on_wanted = nil
+M.on_tiles_lost = nil
 M.on_exit = nil
 
 local function plugin_root()
@@ -154,6 +155,8 @@ local function dispatch(kind, body)
     if M.on_status then M.on_status(msg.steps) end
   elseif msg.kind == 'wanted' then
     if M.on_wanted then M.on_wanted(msg.names) end
+  elseif msg.kind == 'tiles_lost' then
+    if M.on_tiles_lost then M.on_tiles_lost(msg) end
   else
     -- answer / fs / texture / objects / converted / icons
     resolve_pending(msg.request, msg)
@@ -380,9 +383,9 @@ function M.texture(name, data, cb)
 end
 
 --- Write a picture as another format. `cb(error|nil, bytes)`.
-function M.convert(name, to, quality, mips, data, cb)
+function M.convert(name, to, quality, side, data, cb)
   request_answer(function(req)
-    return protocol.encode.convert(req, name, to, quality, mips, data)
+    return protocol.encode.convert(req, name, to, quality, side, data)
   end, 60000, function(msg)
     if not msg then return cb('the language server did not answer', nil) end
     if msg.error and msg.error ~= '' then return cb(msg.error, nil) end
@@ -402,6 +405,19 @@ end
 
 function M.send_declarations(site, json)
   M.send(protocol.encode.declarations(site, json))
+end
+
+--- Answer `TilesLost` yes: keep the lost tiles' pathing in the
+--- project's `tiles.bni` (`root` as asked). `cb(error|nil)`; empty on
+--- success (the server answers with `Converted` and no data).
+function M.keep_tiles(root, cb, timeout_ms)
+  request_answer(function(req)
+    return protocol.encode.keep_tiles(req, root)
+  end, timeout_ms or 60000, function(msg)
+    if not msg then return cb('the language server did not answer') end
+    if msg.error and msg.error ~= '' then return cb(msg.error) end
+    cb(nil)
+  end)
 end
 
 --- Synchronous-flavoured helpers for BufReadCmd/BufWriteCmd and other

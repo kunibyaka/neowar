@@ -28,6 +28,7 @@ M.KIND = {
   CONVERT = 10,
   ICONS = 11,
   DECLARATIONS = 12,
+  KEEP_TILES = 13,
   FILE = 128,
   LEGEND = 129,
   ANSWER = 130,
@@ -38,6 +39,7 @@ M.KIND = {
   CONVERTED = 135,
   ICONS_ANSWER = 136,
   WANTED = 137,
+  TILES_LOST = 138,
 }
 
 --- Query kinds (`index::QueryKind` on the Rust side).
@@ -307,9 +309,9 @@ function M.encode.objects(request, op, name, data)
   return w:frame(M.KIND.OBJECTS)
 end
 
-function M.encode.convert(request, name, to, quality, mips, data)
+function M.encode.convert(request, name, to, quality, side, data)
   local w = M.writer()
-  w:u32(request):string(name):string(to):u8(quality):u8(mips):bytes(data)
+  w:u32(request):string(name):string(to):u8(quality):u32(side):bytes(data)
   return w:frame(M.KIND.CONVERT)
 end
 
@@ -323,6 +325,14 @@ function M.encode.declarations(site, json)
   local w = M.writer()
   w:string(site):string(json)
   return w:frame(M.KIND.DECLARATIONS)
+end
+
+--- `TilesLost` answered yes: the lost tiles' pathing into the project's
+--- `tiles.bni` in `root`; answered by `Converted` with no data.
+function M.encode.keep_tiles(request, root)
+  local w = M.writer()
+  w:u32(request):string(root)
+  return w:frame(M.KIND.KEEP_TILES)
 end
 
 -- ---------------------------------------------------------------- Decoders
@@ -450,6 +460,12 @@ function M.decode(kind, body)
     local names = {}
     for _ = 1, r:list_count() do names[#names + 1] = r:string() end
     return { kind = 'wanted', names = names }
+  elseif kind == M.KIND.TILES_LOST then
+    local root = r:string()
+    local table_path = r:string()
+    local tiles = {}
+    for _ = 1, r:list_count() do tiles[#tiles + 1] = r:string() end
+    return { kind = 'tiles_lost', root = root, table = table_path, tiles = tiles }
   elseif kind == M.KIND.STATUS then
     local steps = {}
     for _ = 1, r:list_count() do steps[#steps + 1] = r:string() end

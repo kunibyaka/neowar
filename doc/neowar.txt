@@ -28,8 +28,8 @@ The plugin also auto-setups when sourced unless
 `bin`, `cli_bin`, `roots`, `lazy` (default true), `lua`, `languages`,
 `map_page`, `image_page`, `warraft_url`, `query_timeout_ms`, `rename_warn_in_maps`,
 `image_command`, `build_dir`, `build_on_save`,
-`build_on_external_change`, `log_level`, `keymaps`. See
-`neowar.config`.
+`build_on_external_change`, `close_blocks` (default true), `log_level`,
+`keymaps`. See `neowar.config`.
 
 ==============================================================================
 COMMANDS					*neowar-commands*
@@ -110,6 +110,10 @@ COMMANDS					*neowar-commands*
 :Wc3MergeMade [file]		A script's main/config beside the build's
 :Wc3MergeApply			Put the merge back into its file
 :Wc3MergeDiscard		Close the merge without applying
+:Wc3RefactorMove [name] [file]	Move a JASS declaration to another file
+:Wc3RefactorExtractFunction	Extract selected lines to a function
+:Wc3RefactorExtractLocal	Extract a selected expression to a local
+:Wc3RefactorInline		Inline a JASS local, call or function
 
 Not in neowar (no TUI form): the World Editor / model viewer /
 console / UI-editor webviews, the DAP debugger, background removal,
@@ -126,6 +130,9 @@ diagnostics work as with any Neovim LSP server. Binary map files
 (`wc3obj://` buffers) and save back converted; files inside a map
 open as `wc3map://` too. `.vj` files are read as JASS (vJASS). A `.w3x`
 opens as an info page, a `.blp`/`.dds`/`.tga` as its image info page.
+When a map's own `Terrain.slk` is gone and its tiles' pathing differed,
+the server asks (`TilesLost`): choose `Keep in tiles.bni` or `Use the
+Game's`.
 
 ==============================================================================
 vim:tw=78:ts=8:noet:ft=help:norl:

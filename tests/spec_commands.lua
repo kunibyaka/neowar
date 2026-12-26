@@ -506,8 +506,8 @@ end
 -- ------------------------------------------------------------ floats: asset plan, project info, all settings
 if has_cli then
   close_floats()
-  commands.asset_plan({ path = png })
-  check(wait_float('pic.png', 30000), ':Wc3AssetPlan float lists the asset')
+  commands.asset_plan({ path = cmd_dir .. '/pic.blp' })
+  check(wait_float('pic.blp', 30000), ':Wc3AssetPlan float lists the asset')
   close_floats()
 
   commands.project_info(fixture .. '/wc3.bni')

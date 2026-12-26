@@ -363,7 +363,13 @@ do_initialize = function(cb)
       inlayHintProvider = {},
       documentColorProvider = true,
       colorPresentationProvider = true,
-      codeActionProvider = { codeActionKinds = { 'quickfix' } },
+      codeActionProvider = {
+        codeActionKinds = {
+          'quickfix', 'refactor', 'refactor.move', 'refactor.move.file',
+          'refactor.extract', 'refactor.extract.function',
+          'refactor.extract.local', 'refactor.inline',
+        },
+      },
       codeLensProvider = { resolveProvider = false },
       documentLinkProvider = { resolveProvider = false },
       semanticTokensProvider = {
@@ -945,33 +951,46 @@ end
 H['textDocument/codeAction'] = function(params, cb)
   local uri = params.textDocument.uri
   local doc = doc_of(uri)
-  local out = {}
-  local from_diagnostics = {}
-  for _, diag in ipairs((params.context and params.context.diagnostics) or {}) do
-    local fix = diag.data and diag.data.fix
-    if not fix then
-      -- Ours by range and message (the server's stored diagnostics).
-      local id = doc and doc.id
-      local stored = id and server.state.diagnostics[id] or {}
-      for _, sd in ipairs(stored) do
-        if sd.fix and sd.range[1] == diag.range.start.line
-          and sd.range[3] == diag.range['end'].line
-          and sd.message == diag.message then
-          fix = sd.fix
-          break
-        end
+  local only = params.context and params.context.only
+  local wants = function(kind)
+    if not only or #only == 0 then return true end
+    for _, k in ipairs(only) do
+      if type(k) == 'string' and (kind == k or vim.startswith(kind, k .. '.')
+        or vim.startswith(k, kind .. '.')) then
+        return true
       end
     end
-    if fix then
-      local changes = {}
-      for _, e in ipairs(fix.edits or {}) do
-        changes[uri] = changes[uri] or {}
-        changes[uri][#changes[uri] + 1] = { range = lsp_range(e.range), newText = e.text }
+    return false
+  end
+  local out = {}
+  local from_diagnostics = {}
+  if wants('quickfix') then
+    for _, diag in ipairs((params.context and params.context.diagnostics) or {}) do
+      local fix = diag.data and diag.data.fix
+      if not fix then
+        -- Ours by range and message (the server's stored diagnostics).
+        local id = doc and doc.id
+        local stored = id and server.state.diagnostics[id] or {}
+        for _, sd in ipairs(stored) do
+          if sd.fix and sd.range[1] == diag.range.start.line
+            and sd.range[3] == diag.range['end'].line
+            and sd.message == diag.message then
+            fix = sd.fix
+            break
+          end
+        end
       end
-      from_diagnostics[#from_diagnostics + 1] = {
-        title = fix.title, kind = 'quickfix', edit = { changes = changes },
-        diagnostics = { diag }, isPreferred = true,
-      }
+      if fix then
+        local changes = {}
+        for _, e in ipairs(fix.edits or {}) do
+          changes[uri] = changes[uri] or {}
+          changes[uri][#changes[uri] + 1] = { range = lsp_range(e.range), newText = e.text }
+        end
+        from_diagnostics[#from_diagnostics + 1] = {
+          title = fix.title, kind = 'quickfix', edit = { changes = changes },
+          diagnostics = { diag }, isPreferred = true,
+        }
+      end
     end
   end
   local ft = doc and doc.lang
@@ -979,9 +998,22 @@ H['textDocument/codeAction'] = function(params, cb)
   if not code_langs[ft] or not doc or doc.path == '' then
     return respond(cb, nil, from_diagnostics)
   end
-  if params.context and params.context.only
-    and not vim.tbl_contains(params.context.only, 'quickfix') then
-    return respond(cb, nil, from_diagnostics)
+  local function finish()
+    for _, a in ipairs(from_diagnostics) do out[#out + 1] = a end
+    if ft == 'jass' and (#out > 0) then
+      out[#out + 1] = {
+        title = 'Fix the whole file (WC3 Fix)', kind = 'quickfix',
+        command = { title = 'WC3 Fix', command = 'neowar.fix', arguments = { uri } },
+      }
+    end
+    respond(cb, nil, out)
+  end
+  if not wants('quickfix') then
+    if not wants('refactor') then return respond(cb, nil, out) end
+    return require('neowar.refactor').code_actions(params, doc, function(actions)
+      for _, a in ipairs(actions) do out[#out + 1] = a end
+      respond(cb, nil, out)
+    end)
   end
   local range = params.range or { start = { line = 0 } }
   local id = doc.id
@@ -1016,14 +1048,17 @@ H['textDocument/codeAction'] = function(params, cb)
         }
       end
     end
-    for _, a in ipairs(from_diagnostics) do out[#out + 1] = a end
-    if ft == 'jass' and (#out > 0) then
-      out[#out + 1] = {
-        title = 'Fix the whole file (WC3 Fix)', kind = 'quickfix',
-        command = { title = 'WC3 Fix', command = 'neowar.fix', arguments = { uri } },
-      }
+    local function with_refactors()
+      if wants('refactor') then
+        require('neowar.refactor').code_actions(params, doc, function(actions)
+          for _, a in ipairs(actions) do out[#out + 1] = a end
+          finish()
+        end)
+      else
+        finish()
+      end
     end
-    respond(cb, nil, out)
+    with_refactors()
   end)
 end
 
@@ -1187,6 +1222,11 @@ M.client_commands = {
       require('neowar.commands').fix(args.arguments and args.arguments[1])
     end,
   },
+  ['neowar.refactor'] = {
+    execute = function(args)
+      require('neowar.refactor').execute(args.arguments)
+    end,
+  },
   ['neowar.generatedInfo'] = {
     execute = function()
       util.info('This script is what a build made (World Editor, JassHelper '
@@ -1216,6 +1256,9 @@ function M.wire()
   end
   server.on_wanted = function(names)
     require('neowar.declarations').wanted(names)
+  end
+  server.on_tiles_lost = function(msg)
+    require('neowar.tiles').lost(msg)
   end
   server.on_exit = function()
     state.initialized = false
@@ -1274,6 +1317,7 @@ function M.start_client(bufnr)
       return client.name == 'neowar'
     end,
     on_attach = function(client, buf)
+      require('neowar.refactor').on_attach(buf)
       vim.api.nvim_exec_autocmds('User', {
         pattern = 'NeowarAttach',
         data = { client_id = client.id, bufnr = buf },
