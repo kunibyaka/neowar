@@ -472,6 +472,11 @@ function M.grep(query)
   return require('neowar.grep').open(query)
 end
 
+--- `:Wc3Help`: contextual commands/keys for the current buffer.
+function M.help()
+  return require('neowar.help').open()
+end
+
 --- `:Wc3JassState [seconds]`: run the map's script without the game.
 function M.jass_state(arg)
   return require('neowar.agent').jass_state(arg)

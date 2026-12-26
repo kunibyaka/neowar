@@ -62,6 +62,8 @@ Classic (1.26a) game folder:
   `:Wc3Diagnostics [errors|warnings|all]` (project-wide diagnostics
   picker including unopened files: source preview, quickfix items, Enter
   to jump, and a fix row to apply a quick fix),
+  `:Wc3Help` (contextual cheatsheet for the current buffer: its keys,
+  editor mappings and relevant `:Wc3*` commands),
   `:Wc3Wts [map-or-wts] [query]` (pick a `war3map.wts` string via
   `wc3 tool wts_list`: `TRIGSTR_<n>`, comment/origin, text preview;
   Enter opens the `.wts` at its `STRING` line),

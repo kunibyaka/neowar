@@ -58,6 +58,9 @@
   map's `war3map.wtg` triggers/variables and opens the picked trigger in
   `:Wc3TriggerView`; `:Wc3TakeCodeOut` runs `wct_extract` with a toggle
   picker over the custom script/custom-text triggers.
+- `:Wc3Help` shows a contextual cheatsheet for the current buffer
+  (trigger/AI/object/SLK editor keys, code/project/map commands and any
+  described buffer-local mappings).
 - `:Wc3Grep [query]` searches the project's text files (code, `.trg`,
   `.wts`, `.bni`, map root text; skips hidden dirs, `build/`, `.wc3/`,
   `ujapi/`), case-insensitively, with context preview and jump to the
