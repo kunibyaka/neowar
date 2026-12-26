@@ -49,10 +49,10 @@ COMMANDS					*neowar-commands*
 :Wc3StopBuild			Stop the running build
 :Wc3ToggleBuildOnSave		Toggle rebuilding the map on save
 :Wc3ToggleWatch			Toggle rebuilding on external file changes
-:Wc3TestMap			Build and run the map in the game
-:Wc3TestMapLast			Run the last tested map again
+:Wc3TestMap [build]		Build and run the map in the game (optional build)
+:Wc3TestMapLast			Run the last tested map and build again
 :Wc3StopTestMap			Stop the running Test Map game
-:Wc3TestLog [errors|warnings|all] [path]	Last Test Map log; quickfix + <CR> to source
+:Wc3TestLog [errors|warnings|all|history] [path]	Last Test Map log; quickfix + <CR> to source; history picker
 :Wc3Diagnostics [errors|warnings|all] [--all-projects]  Project diagnostics picker (scope, preview, quickfix, fixes)
 :Wc3Help			Contextual keys and commands for the current buffer
 :Wc3Wts [map-or-wts] [query]	Pick a war3map.wts string; open its STRING line

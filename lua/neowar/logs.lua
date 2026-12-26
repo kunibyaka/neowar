@@ -9,6 +9,7 @@
 
 local util = require('neowar.util')
 local manifest = require('neowar.manifest')
+local pick = require('neowar.pick')
 
 local M = {}
 
@@ -38,9 +39,32 @@ function M.last_log()
   return p ~= '' and p or nil
 end
 
+--- Keep a timestamped copy of a log beside it in
+--- `<dir>/<stem>-logs/<YYYYMMDD-HHMMSS>.log`; returns the path or nil.
+function M.archive(path, text)
+  if not path or path == '' then return nil end
+  text = text or util.read_file(path)
+  if not text or text == '' then return nil end
+  local stem = util.basename(path):gsub('%.log$', '')
+  local dir = util.join(util.dirname(path), stem .. '-logs')
+  vim.fn.mkdir(dir, 'p')
+  local stamp = os.date('%Y%m%d-%H%M%S')
+  local dest = util.join(dir, stamp .. '.log')
+  local n = 2
+  while vim.uv.fs_stat(dest) do
+    dest = util.join(dir, stamp .. '-' .. tostring(n) .. '.log')
+    n = n + 1
+  end
+  local ok = util.write_file(dest, text)
+  return ok and dest or nil
+end
+
 function M.write(path, text)
   local ok, err = util.write_file(path, text or '')
-  if ok then M.record_last(path) end
+  if ok then
+    M.record_last(path)
+    M.archive(path, text or '')
+  end
   return ok, err
 end
 
@@ -234,6 +258,81 @@ local function qf_items(entries)
   end
   return out
 end
+M.qf_items = qf_items
+
+--- Parse a log and fill quickfix with its entries. Returns entries and
+--- error/warning counts.
+function M.quickfix(text, opts)
+  opts = opts or {}
+  local entries = M.parse(text or '', opts)
+  vim.fn.setqflist({}, 'r', {
+    title = opts.title or 'WC3 Test Map',
+    items = qf_items(entries),
+  })
+  local e, w = counts(entries)
+  return entries, e, w
+end
+
+local function history_dir(path)
+  local stem = util.basename(path):gsub('%.log$', '')
+  return util.join(util.dirname(path), stem .. '-logs')
+end
+
+--- Open a picker over the latest log and its timestamped history.
+function M.open_history(base, filter)
+  filter = filter or 'all'
+  local items = {}
+  if base and util.read_file(base) then
+    items[#items + 1] = { path = base, label = 'latest ' .. util.basename(base) }
+  end
+  if base then
+    local dir = history_dir(base)
+    local handle = vim.uv.fs_scandir(dir)
+    if handle then
+      local files = {}
+      while true do
+        local name, kind = vim.uv.fs_scandir_next(handle)
+        if not name then break end
+        if kind == 'file' or kind == nil then
+          local full = util.join(dir, name)
+          local st = vim.uv.fs_stat(full)
+          if st and st.type == 'file' then
+            files[#files + 1] = { path = full, mtime = st.mtime and st.mtime.sec or 0, name = name }
+          end
+        end
+      end
+      table.sort(files, function(a, b)
+        if a.mtime ~= b.mtime then return a.mtime > b.mtime end
+        return a.name > b.name
+      end)
+      for _, f in ipairs(files) do
+        items[#items + 1] = { path = f.path, label = f.name }
+      end
+    end
+  end
+  if #items == 0 then
+    return util.notify('WC3: no Test Map logs yet: run :Wc3TestMap first.', vim.log.levels.WARN)
+  end
+  pick.select(items, {
+    prompt = 'WC3 Test Map log history',
+    format_item = function(it) return it.label .. '  —  ' .. it.path end,
+    preview = function(it)
+      local text = util.read_file(it.path) or ''
+      local lines = vim.split(text:gsub('\r\n', '\n'), '\n', { plain = true })
+      local total = #lines
+      if total > 80 then
+        local head = {}
+        for i = 1, 80 do head[i] = lines[i] end
+        head[#head + 1] = ('… (%d more lines)'):format(total - 80)
+        lines = head
+      end
+      return lines
+    end,
+    preview_title = 'Log',
+  }, function(it)
+    if it then M.open_path(it.path, filter) end
+  end)
+end
 
 local function matches_filter(entry, filter)
   if filter == 'errors' then return entry.kind == 'error' end
@@ -330,20 +429,32 @@ function M.open_path(path, filter)
   return buf, { path = path, filter = filter, entries = entries, root = root, win = win }
 end
 
---- `:Wc3TestLog [errors|warnings|all] [path]`.
+--- `:Wc3TestLog [errors|warnings|all] [history] [path]`.
 function M.open(args)
-  local filter, path = 'all', nil
+  local filter, path, history = 'all', nil, false
   if type(args) == 'string' then args = { args } end
   for _, a in ipairs(args or {}) do
     a = a:match('^%s*(.-)%s*$')
     if a == 'errors' or a == 'warnings' or a == 'all' then
       filter = a
+    elseif a == 'history' then
+      history = true
     elseif a ~= '' then
       path = vim.fn.expand(a)
       if path:sub(1, 1) ~= '/' and not path:match('^%a:') then
         path = util.join(vim.uv.cwd(), path)
       end
     end
+  end
+  if history then
+    local base = path
+    if not base then
+      local name = vim.api.nvim_buf_get_name(0)
+      local m = name ~= '' and util.manifest_of(name) or nil
+      if not m then m = util.manifest_of(vim.uv.cwd()) end
+      if m then base = M.test_map_log(util.dirname(m)) else base = M.last_log() end
+    end
+    return M.open_history(base, filter)
   end
   return M.open_path(path, filter)
 end

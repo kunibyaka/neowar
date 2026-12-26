@@ -95,6 +95,11 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- Test Map: `:Wc3TestMap [build]` accepts a build name (completion;
+  `:Wc3TestMapLast` repeats the same build); on build failure or game
+  failure the log is parsed into quickfix automatically (errors/warnings
+  count in the error notice); logs are archived under
+  `.wc3/test-map-logs/` and `:Wc3TestLog history` picks older runs.
 - Game logs and agent tools: `:Wc3TestMap` saves the full output to
   `.wc3/test-map.log` (build failures too); `:Wc3TestLog` opens it with
   `wclog` highlighting and quickfix source locations; `:Wc3JassState`

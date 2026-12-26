@@ -45,12 +45,13 @@ local function register_commands()
     { desc = 'neowar: toggle rebuilding the map on file save' })
   cmd('Wc3ToggleWatch', function() commands.toggle_watch_build() end,
     { desc = 'neowar: toggle rebuilding the map on external file changes' })
-  cmd('Wc3TestMap', function(a) commands.test_map(first_arg(a)) end,
-    { nargs = '?', desc = 'neowar: build and run the map in the game' })
+  cmd('Wc3TestMap', function(a) commands.test_map(nil, first_arg(a)) end,
+    { nargs = '?', complete = function(arglead) return require('neowar.commands').complete_build(arglead) end,
+      desc = 'neowar: build and run the map in the game ([build])' })
   cmd('Wc3TestMapLast', function() commands.test_map_last() end,
     { desc = 'neowar: run the last tested map again' })
   cmd('Wc3TestLog', function(a) commands.test_log(a.fargs) end,
-    { nargs = '*', complete = 'file', desc = "neowar: open the last Test Map game's log (errors|warnings|path)" })
+    { nargs = '*', complete = 'file', desc = "neowar: open the last Test Map game's log (errors|warnings|history|path)" })
   cmd('Wc3Diagnostics', function(a) commands.diagnostics(a.fargs) end,
     { nargs = '*', complete = function(lead)
       return vim.tbl_filter(function(w) return w:find(lead, 1, true) == 1 end, { 'errors', 'warnings', 'all' })

@@ -372,12 +372,35 @@ function M.stop_build()
 end
 
 M._last_test = nil
+M._last_test_build = {}
 
-function M.test_map(arg)
+local function test_map_command(bin, root, build_name)
+  local cmd = { bin, 'test' }
+  if build_name and build_name ~= '' then cmd[#cmd + 1] = build_name end
+  cmd[#cmd + 1] = '--project'
+  cmd[#cmd + 1] = root
+  cmd[#cmd + 1] = '--no-start'
+  return cmd
+end
+M._test_map_command = test_map_command
+
+--- Parse the Test Map log into quickfix; returns error/warning counts.
+local function test_map_quickfix(log_path, root, text, title)
+  local logs = require('neowar.logs')
+  local _, e, w = logs.quickfix(text or util.read_file(log_path) or '', {
+    root = root, log_path = log_path, title = title or 'WC3 Test Map',
+  })
+  return e, w
+end
+M._test_map_quickfix = test_map_quickfix
+
+function M.test_map(arg, build_name)
   project.pick_manifest(arg, 'Test the map of which project?', function(manifest_path)
     if not manifest_path then return end
     M._last_test = manifest_path
     local root = util.dirname(manifest_path)
+    local build = (build_name and build_name ~= '') and build_name or nil
+    M._last_test_build[manifest_path] = build or ''
     local logs = require('neowar.logs')
     local log_path = logs.test_map_log(root)
     if building then return util.notify('WC3: a build is running.', vim.log.levels.WARN) end
@@ -392,7 +415,7 @@ function M.test_map(arg)
         }, function(choice)
           if choice then
             project.choose_game(manifest_path, function(written)
-              if written then M.test_map(manifest_path) end
+              if written then M.test_map(manifest_path, build) end
             end)
           end
         end)
@@ -417,7 +440,7 @@ function M.test_map(arg)
       -- Built and copied, not started: what starts the game, as JSON;
       -- the game then runs in its own floating terminal.
       local job = { stopped = false }
-      job.handle = vim.system({ bin, 'test', '--project', root, '--no-start' }, {
+      job.handle = vim.system(test_map_command(bin, root, build), {
         cwd = root, text = true, env = project.ujapi_env(),
       }, function(result)
         vim.schedule(function()
@@ -429,8 +452,11 @@ function M.test_map(arg)
           if result.code ~= 0 then
             local raw = (result.stdout or '') .. (result.stderr or '')
             logs.write(log_path, raw)
+            local e, w = test_map_quickfix(log_path, root, raw, 'WC3 Test Map (build)')
             local first = (result.stderr or ''):match('error: (.*)')
-            return util.error('WC3: Test Map: ' .. (first or ('see :Wc3TestLog (' .. log_path .. ')')))
+            local extra = (e + w) > 0 and (('; %d error(s), %d warning(s) in quickfix (:copen)'):format(e, w)) or ''
+            return util.error('WC3: Test Map: '
+              .. (first or ('see :Wc3TestLog (' .. log_path .. ')')) .. extra)
           end
           local ok, launch = pcall(vim.json.decode, result.stdout or '')
           if not ok or type(launch) ~= 'table' or not launch.program then
@@ -448,13 +474,19 @@ function M.test_map(arg)
             cwd = launch.cwd,
             title = 'Warcraft III',
             log_path = log_path,
+            on_log = function(p)
+              logs.archive(p)
+            end,
             on_exit = function(_, r)
               if M._test_job == r then M._test_job = nil end
             end,
             on_fail = function(code, r)
               M._test_failed = r
-              util.notify(('WC3: the game stopped with code %s. Its log is in the terminal and saved (%s): :Wc3TestLog opens it, Y copies, q closes.'):format(tostring(code), log_path),
-                vim.log.levels.ERROR)
+              local e, w = test_map_quickfix(log_path, root, nil, 'WC3 Test Map')
+              local extra = (e + w) > 0
+                and ((' %d error(s), %d warning(s) in quickfix (:copen).'):format(e, w)) or ''
+              util.notify(('WC3: the game stopped with code %s. Its log is in the terminal and saved (%s): :Wc3TestLog opens it, Y copies, q closes.%s')
+                :format(tostring(code), log_path, extra), vim.log.levels.ERROR)
             end,
             on_close = function(r)
               if M._test_failed == r then M._test_failed = nil end
@@ -559,7 +591,12 @@ function M.test_map_last()
   if not manifest_path then
     return util.notify('WC3: no project to test (run :Wc3TestMap once).', vim.log.levels.WARN)
   end
-  M.test_map(manifest_path)
+  local build = M._last_test_build[manifest_path]
+  if not build or build == '' then
+    M.test_map(manifest_path)
+  else
+    M.test_map(manifest_path, build)
+  end
 end
 
 

@@ -56,12 +56,16 @@ Classic (1.26a) game folder:
   `:Wc3BuildLast`, `:Wc3StopBuild`, `:Wc3ToggleBuildOnSave` /
   `:Wc3ToggleWatch` (runtime toggles for `build_on_save` and
   `build_on_external_change`; `require('neowar').statusline()` shows
-  `[wc3:save:watch]` when enabled), `:Wc3TestMap` (game in a floating
-  terminal; a failed game's log stays open and its full output is saved
-  in the project's `.wc3/test-map.log`; `:Wc3StopTestMap` stops it),
-  `:Wc3TestMapLast`, `:Wc3TestLog [errors|warnings|all] [path]` (the last
-  Test Map log in a split with `wclog` highlighting, source locations in
-  the quickfix list and `<CR>` to jump to the source line),
+  `[wc3:save:watch]` when enabled), `:Wc3TestMap [build]` (game in a floating
+  terminal; a failed game's log stays open, its full output is saved
+  in the project's `.wc3/test-map.log` and a timestamped copy under
+  `.wc3/test-map-logs/`, and its errors/warnings are parsed into
+  quickfix automatically; `:Wc3StopTestMap` stops it),
+  `:Wc3TestMapLast` (same build as last test),
+  `:Wc3TestLog [errors|warnings|all|history] [path]` (the last Test Map
+  log in a split with `wclog` highlighting, source locations in the
+  quickfix list and `<CR>` to jump to the source line; `history` picks
+  a timestamped archived log),
   `:Wc3Diagnostics [errors|warnings|all] [--all-projects]` (project-wide
   diagnostics picker including unopened files: source preview, quickfix
   items, Enter to jump, a scope row switching current project/all

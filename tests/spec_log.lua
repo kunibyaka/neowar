@@ -12,6 +12,22 @@ local function check(cond, msg)
 end
 
 local bin = assert(os.getenv('NEOWAR_TEST_BIN'), 'NEOWAR_TEST_BIN not set')
+local select_log, select_queue = {}, {}
+vim.ui.select = function(items, opts, cb)
+  select_log[#select_log + 1] = { items = items, opts = opts }
+  local want = table.remove(select_queue, 1)
+  if want == nil or want == false then return cb(nil) end
+  local function label(it)
+    if opts and opts.format_item then return tostring(opts.format_item(it)) end
+    if type(it) == 'table' then return tostring(it.label or '') end
+    return tostring(it)
+  end
+  for _, it in ipairs(items) do
+    local t = label(it)
+    if t == want or t:find(want, 1, true) then return cb(it) end
+  end
+  cb(nil)
+end
 require('neowar').setup({ bin = bin, lazy = true, warraft_url = false })
 local logs = require('neowar.logs')
 local util = require('neowar.util')
@@ -143,6 +159,52 @@ check(logs.last_log() == log_path, 'last_log remembers the path written')
 local saved_default = logs.default_path()
 check(saved_default == log_path or saved_default == nil or type(saved_default) == 'string',
   'default_path returns a path or nil')
+
+-- quickfix helper (used automatically on Test Map failure/build failure).
+local qtext = 'src/main.j:3: error: boom\n[2026-12-26T13:17:56.951Z WARN  wc3_run::win::sync] slow\n'
+local qentries, qe, qw = logs.quickfix(qtext, { root = dir, log_path = log_path, title = 'probe' })
+local qfl = vim.fn.getqflist()
+check(#qentries == 2 and qe == 1 and qw == 1 and #qfl == 2
+  and vim.fn.getqflist({ title = 0 }).title == 'probe',
+  'quickfix: parses log entries and fills quickfix')
+local commands = require('neowar.commands')
+local cmd1 = commands._test_map_command('/bin/wc3', '/proj', 'debug')
+check(#cmd1 == 6 and cmd1[1] == '/bin/wc3' and cmd1[2] == 'test' and cmd1[3] == 'debug'
+  and cmd1[4] == '--project' and cmd1[5] == '/proj' and cmd1[6] == '--no-start',
+  ':Wc3TestMap build argument passed to wc3 test: ' .. table.concat(cmd1, ' '))
+local cmd2 = commands._test_map_command('/bin/wc3', '/proj')
+check(#cmd2 == 5 and cmd2[3] == '--project', ':Wc3TestMap without build keeps wc3 test args')
+
+-- Timestamped history and :Wc3TestLog history picker.
+local htext1 = 'src/main.j:4: error: archived error\n'
+logs.write(log_path, htext1)
+local htext2 = 'src/main.j:5: warning: archived warning\n'
+logs.write(log_path, htext2)
+local hdir = dir .. '/.wc3/test-map-logs'
+local hfiles = {}
+local hh = vim.uv.fs_scandir(hdir)
+if hh then
+  while true do
+    local n = vim.uv.fs_scandir_next(hh)
+    if not n then break end
+    hfiles[#hfiles + 1] = n
+  end
+end
+check(#hfiles >= 2, 'history: logs.write archives timestamped copies (' .. #hfiles .. ')')
+select_log, select_queue = {}, { false }
+logs.open({ 'history' })
+local hitems = select_log[1] and select_log[1].items or {}
+check(#hitems >= 3, 'history picker: latest + archived logs listed (got ' .. #hitems .. ')')
+local hpick = nil
+for _, it in ipairs(hitems) do
+  if it.path and it.path:find('test-map-logs', 1, true) then hpick = it.path break end
+end
+check(hpick ~= nil, 'history picker: has an archived path')
+select_log, select_queue = {}, { vim.fn.fnamemodify(hpick or '', ':t') }
+logs.open({ 'history' })
+check(vim.bo[vim.api.nvim_get_current_buf()].filetype == 'wclog'
+  and table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '\n'):find('archived', 1, true) ~= nil,
+  'history picker: Enter opens the archived log')
 
 vim.fn.delete(dir, 'rf')
 finish()
