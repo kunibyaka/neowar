@@ -75,7 +75,8 @@ COMMANDS					*neowar-commands*
 :Wc3CdProject			Cd to the project root
 :Wc3AllSettings		wc3.bni with every default (read-only)
 :Wc3ChooseGame			Choose + check + write the game folder
-:Wc3Fix				Apply the server's Fix to the file
+:Wc3QuickFix [!]		AS/Zinc/Lua quick fixes picker (! applies all)
+:Wc3Fix				Apply the server's Fix to a JASS file (AS/Zinc/Lua: quick fixes)
 :Wc3ExpandMacros		The file as its textmacros make it
 :Wc3ShowJass			A trigger as JASS (live view)
 :Wc3ShowLua			A trigger as Lua (live view)

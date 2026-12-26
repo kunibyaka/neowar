@@ -95,6 +95,10 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- AngelScript/Zinc/Lua quick fixes: `:Wc3QuickFix` lists the file's
+  `QUERY.ACTIONS` quick fixes with edit preview, `:Wc3QuickFix!` applies
+  all non-overlapping ones; `:Wc3Fix` on those languages opens the same
+  picker (JASS keeps whole-file Fix).
 - AngelScript API: `:Wc3AsApi [query]` lists the add-on types and
   UjAPI functions registered for AngelScript (string, array, dictionary,
   table, any, datetime, ref, weakref, grid, math, `Jass::`, print,

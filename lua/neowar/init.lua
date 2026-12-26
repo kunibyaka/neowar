@@ -106,7 +106,10 @@ local function register_commands()
     { nargs = '?', desc = 'neowar: wc3.bni with every setting (read-only)' })
   cmd('Wc3ChooseGame', function(a) commands.choose_game(first_arg(a)) end,
     { nargs = '?', desc = "neowar: choose the project's game folder" })
-  cmd('Wc3Fix', function() commands.fix() end, { desc = 'neowar: Fix (what has one meaning)' })
+  cmd('Wc3Fix', function() commands.fix() end, { desc = 'neowar: Fix (what has one meaning; AS/Zinc/Lua quick fixes)' })
+  cmd('Wc3QuickFix', function(a)
+    commands.quickfix({ bang = a.bang, all = a.bang, buf = vim.api.nvim_get_current_buf() })
+  end, { bang = true, desc = 'neowar: AS/Zinc/Lua quick fixes picker (! applies all)' })
   cmd('Wc3ExpandMacros', function() commands.expand_macros() end,
     { desc = 'neowar: the file as its textmacros make it' })
   cmd('Wc3ShowJass', function() commands.show_jass() end, { desc = "neowar: a trigger as JASS" })

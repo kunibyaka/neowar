@@ -1256,6 +1256,13 @@ function M.fix(uri_arg)
     path, name = current_path()
     name = vim.api.nvim_buf_get_name(0)
   end
+  if path and not util.has_ext(path, 'j') then
+    local ft = vim.bo.filetype
+    if ft == 'angelscript' or ft == 'zinc' or ft == 'lua'
+      or util.ext_of(path) == 'as' then
+      return require('neowar.quickfix').open({ buf = vim.api.nvim_get_current_buf() })
+    end
+  end
   if not path or not util.has_ext(path, 'j') then
     return util.notify('WC3: open a JASS file first.', vim.log.levels.WARN)
   end
@@ -3197,6 +3204,9 @@ function M.custom_piece(arg) require('neowar.triggers').open_piece_command(arg) 
 function M.convert_custom_text() require('neowar.triggers').convert_custom_command() end
 function M.ai_editor(arg) require('neowar.ai').open(arg) end
 function M.ai_script() require('neowar.ai').script() end
+
+-- Quick fixes for AS/Zinc/Lua (implementation in `quickfix.lua`).
+function M.quickfix(opts) require('neowar.quickfix').open(opts) end
 
 -- Refactorings and block auto-closing (implementation in `refactor.lua`).
 

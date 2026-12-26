@@ -215,6 +215,11 @@ Classic (1.26a) game folder:
   `:Wc3Symbols [workspace] [query]` (Telescope picker over the current
   file's document symbols or the project's workspace symbols with
   kind/parent/source preview and Enter to jump),
+  `:Wc3QuickFix` / `:Wc3QuickFix!` (whole-file quick fixes for
+  AngelScript, Zinc and Lua from `QUERY.ACTIONS`: picker with edit
+  preview, `!` applies all non-overlapping fixes; `:Wc3Fix` on those
+  buffers opens the same picker, while JASS whole-file Fix stays
+  `:Wc3Fix`),
   `:Wc3CodeActions` (or `:'<,'>Wc3CodeActions` for a line range: LSP
   fixes and refactorings at the cursor/selection with edit/diagnostic
   preview; Enter applies the edit and/or runs the command),

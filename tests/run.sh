@@ -205,4 +205,5 @@ run_spec spec_ujapi.lua
 run_spec spec_asproject.lua
 run_spec spec_asincludes.lua
 run_spec spec_asapi.lua
+run_spec spec_quickfix.lua
 echo "all specs passed"

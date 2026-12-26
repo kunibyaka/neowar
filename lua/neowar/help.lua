@@ -71,7 +71,7 @@ local GENERIC_CMDS = {
 
 local CODE_CMDS = {
   'Wc3Build', 'Wc3BuildLast', 'Wc3TestMap', 'Wc3TestMapLast',
-  'Wc3TestLog', 'Wc3JassState', 'Wc3Fix', 'Wc3ExpandMacros',
+  'Wc3TestLog', 'Wc3JassState', 'Wc3Fix', 'Wc3QuickFix', 'Wc3ExpandMacros',
   'Wc3Split', 'Wc3RefactorMove', 'Wc3RefactorExtractFunction',
   'Wc3RefactorExtractLocal', 'Wc3RefactorInline',
   'Wc3Diagnostics', 'Wc3Grep', 'Wc3ProjectSettings', 'Wc3Symbols', 'Wc3CodeActions',
