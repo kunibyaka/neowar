@@ -41,6 +41,10 @@ local function register_commands()
     { desc = 'neowar: rebuild the last build target' })
   cmd('Wc3StopBuild', function() commands.stop_build() end,
     { desc = 'neowar: stop the running build' })
+  cmd('Wc3ToggleBuildOnSave', function() commands.toggle_build_on_save() end,
+    { desc = 'neowar: toggle rebuilding the map on file save' })
+  cmd('Wc3ToggleWatch', function() commands.toggle_watch_build() end,
+    { desc = 'neowar: toggle rebuilding the map on external file changes' })
   cmd('Wc3TestMap', function(a) commands.test_map(first_arg(a)) end,
     { nargs = '?', desc = 'neowar: build and run the map in the game' })
   cmd('Wc3TestMapLast', function() commands.test_map_last() end,
@@ -320,21 +324,26 @@ end
 function M.status()
   local srv = require('neowar.server')
   local cmd = require('neowar.commands')
-  local busy = srv.busy() or {}
+  local cfg = require('neowar.config').get()
+  local busy = srv.state.status or {}
   return {
     server = srv.is_running(),
     busy = busy,
     busy_count = #busy,
     building = cmd._building == true,
     last_build = vim.deepcopy(cmd._last_build or {}),
+    build_on_save = cfg.build_on_save == true,
+    build_on_external_change = cfg.build_on_external_change == true,
   }
 end
 
 --- Compact statusline string (empty when server is not running).
 function M.statusline()
   local st = M.status()
-  if not st.server then return '' end
+  if not st.server and not st.build_on_save and not st.build_on_external_change then return '' end
   local parts = { 'wc3' }
+  if st.build_on_save then parts[#parts + 1] = 'save' end
+  if st.build_on_external_change then parts[#parts + 1] = 'watch' end
   if st.building then parts[#parts + 1] = 'build' end
   if st.busy_count > 0 then parts[#parts + 1] = tostring(st.busy_count) .. ' busy' end
   return '[' .. table.concat(parts, ':') .. ']'

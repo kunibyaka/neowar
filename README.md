@@ -53,7 +53,10 @@ Classic (1.26a) game folder:
   (`.blp`/`.dds`/`.tga`) shows its format, size and mips with the
   picture commands (`image_page`).
 - **Commands**: `:Wc3Build [name]` (build-name completion; errors go to quickfix),
-  `:Wc3BuildLast`, `:Wc3StopBuild`, `:Wc3TestMap` (game in a floating
+  `:Wc3BuildLast`, `:Wc3StopBuild`, `:Wc3ToggleBuildOnSave` /
+  `:Wc3ToggleWatch` (runtime toggles for `build_on_save` and
+  `build_on_external_change`; `require('neowar').statusline()` shows
+  `[wc3:save:watch]` when enabled), `:Wc3TestMap` (game in a floating
   terminal; a failed game's log stays open and its full output is saved
   in the project's `.wc3/test-map.log`; `:Wc3StopTestMap` stops it),
   `:Wc3TestMapLast`, `:Wc3TestLog [errors|warnings|all] [path]` (the last

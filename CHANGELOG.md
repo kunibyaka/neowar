@@ -58,6 +58,10 @@
   map's `war3map.wtg` triggers/variables and opens the picked trigger in
   `:Wc3TriggerView`; `:Wc3TakeCodeOut` runs `wct_extract` with a toggle
   picker over the custom script/custom-text triggers.
+- `:Wc3ToggleBuildOnSave` / `:Wc3ToggleWatch` toggle `build_on_save` and
+  `build_on_external_change` at runtime; `status()` reports both and
+  `statusline()` shows `save` / `watch` indicators (and works when the
+  server is off if a toggle is on).
 - `:Wc3Help` shows a contextual cheatsheet for the current buffer
   (trigger/AI/object/SLK editor keys, code/project/map commands and any
   described buffer-local mappings).

@@ -296,6 +296,22 @@ function M.register_build_on_save()
   })
 end
 
+function M.unregister_build_on_save()
+  pcall(vim.api.nvim_del_augroup_by_name, 'neowar-build-on-save')
+end
+
+--- Toggle `build_on_save` at runtime. `force` (boolean) sets it;
+--- otherwise flips it. Returns the new state.
+function M.toggle_build_on_save(force)
+  local cfg = require('neowar.config').get()
+  local on = force
+  if on == nil then on = not cfg.build_on_save end
+  cfg.build_on_save = on == true
+  if cfg.build_on_save then M.register_build_on_save() else M.unregister_build_on_save() end
+  util.info('WC3: build on save: ' .. (cfg.build_on_save and 'on' or 'off'))
+  return cfg.build_on_save
+end
+
 --- The running game's terminal job ({job=, buf=, win=, close=}), or nil.
 --- `:Wc3StopTestMap` stops it; its on_exit clears it. A game that
 --- stopped failing keeps its terminal (M._test_failed) until the next.
@@ -327,6 +343,22 @@ function M.register_watch_build()
     if not manifest_path then return end
     schedule_build(util.dirname(manifest_path), 800)
   end
+end
+
+function M.unregister_watch_build()
+  require('neowar.lsp').on_file_hook = nil
+end
+
+--- Toggle `build_on_external_change` at runtime. `force` sets it;
+--- otherwise flips it. Returns the new state.
+function M.toggle_watch_build(force)
+  local cfg = require('neowar.config').get()
+  local on = force
+  if on == nil then on = not cfg.build_on_external_change end
+  cfg.build_on_external_change = on == true
+  if cfg.build_on_external_change then M.register_watch_build() else M.unregister_watch_build() end
+  util.info('WC3: build on external change: ' .. (cfg.build_on_external_change and 'on' or 'off'))
+  return cfg.build_on_external_change
 end
 
 --- Stop the running build (or Test Map preparation).
@@ -2268,6 +2300,9 @@ function M.status()
     local last = st.last_build[manifest_path]
     lines[#lines + 1] = 'last build: ' .. ((last and last ~= '') and last or '(default/none)')
   end
+  local cfg = require('neowar.config').get()
+  lines[#lines + 1] = 'build on save: ' .. (cfg.build_on_save and 'on' or 'off')
+  lines[#lines + 1] = 'build on external change: ' .. (cfg.build_on_external_change and 'on' or 'off')
   if st.busy_count > 0 then
     lines[#lines + 1] = ''
     lines[#lines + 1] = 'Busy:'

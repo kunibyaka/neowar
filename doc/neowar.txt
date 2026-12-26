@@ -47,6 +47,8 @@ COMMANDS					*neowar-commands*
 :Wc3Build [name]		Build the map (saved first; quickfix)
 :Wc3BuildLast			Rebuild the last build target
 :Wc3StopBuild			Stop the running build
+:Wc3ToggleBuildOnSave		Toggle rebuilding the map on save
+:Wc3ToggleWatch			Toggle rebuilding on external file changes
 :Wc3TestMap			Build and run the map in the game
 :Wc3TestMapLast			Run the last tested map again
 :Wc3StopTestMap			Stop the running Test Map game
