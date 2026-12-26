@@ -456,6 +456,12 @@ function M.test_log(args)
   return require('neowar.logs').open(args)
 end
 
+--- `:Wc3Diagnostics [errors|warnings|all]`: project-wide diagnostics
+--- picker with quickfix entries, source preview and quick fixes.
+function M.diagnostics(args)
+  return require('neowar.diagnostics').open(args)
+end
+
 --- `:Wc3JassState [seconds]`: run the map's script without the game.
 function M.jass_state(arg)
   return require('neowar.agent').jass_state(arg)

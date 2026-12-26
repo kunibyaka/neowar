@@ -58,6 +58,10 @@
   map's `war3map.wtg` triggers/variables and opens the picked trigger in
   `:Wc3TriggerView`; `:Wc3TakeCodeOut` runs `wct_extract` with a toggle
   picker over the custom script/custom-text triggers.
+- `:Wc3Diagnostics [errors|warnings|all]` lists the server's diagnostics
+  for the current project (including unopened files), with a source
+  preview, quickfix entries and fix rows applying a diagnostic's quick
+  fix to its buffer.
 - Game logs and agent tools: `:Wc3TestMap` saves the full output to
   `.wc3/test-map.log` (build failures too); `:Wc3TestLog` opens it with
   `wclog` highlighting and quickfix source locations; `:Wc3JassState`

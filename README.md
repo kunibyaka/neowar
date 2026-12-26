@@ -59,6 +59,9 @@ Classic (1.26a) game folder:
   `:Wc3TestMapLast`, `:Wc3TestLog [errors|warnings|all] [path]` (the last
   Test Map log in a split with `wclog` highlighting, source locations in
   the quickfix list and `<CR>` to jump to the source line),
+  `:Wc3Diagnostics [errors|warnings|all]` (project-wide diagnostics
+  picker including unopened files: source preview, quickfix items, Enter
+  to jump, and a fix row to apply a quick fix),
   `:Wc3JassState [seconds]` (build then run the map's script on
   wc3-run's VM without the game; JSON state in a `wc3state://` buffer),
   `:Wc3GamePlay [file]` (play a `.scenario` in the game out of sight via
