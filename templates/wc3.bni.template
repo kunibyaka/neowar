@@ -1,5 +1,8 @@
 // The project: a map and the code that makes it. Its sections, each
 // optional (an empty file is a project too). Hover a key for its help.
+// What's yours alone (your game's folder: a new project's is written there)
+// goes into wc3.local.bni beside it, kept out of the repository: a section
+// there replaces the same one here whole, so repeat every line of it.
 
 // The game it's for: its folder (Warcraft III 1.26, a Reforged install,
 // UjAPI ...). Its files are under the map's: the map can replace any.
@@ -19,7 +22,7 @@
 // A build: the map made of the roots and the code (WC3: Build Map).
 // Another [build] with a name= is another build: debug, release ...
 [build]
-out=build/map.w3x
+{script}out={out}
 
 // Icons made from pictures (the image viewer's As Icon): their sources' folder,
 // never built into the map; BTN, DISBTN ... made when the map names them.
@@ -28,7 +31,7 @@ out=build/map.w3x
 
 // Test Map: how the game is run with the build: Warcraft III 1.26a (on
 // macOS in wc3-run) or Reforged. WC3: Project Settings shows them all.
-// [test]
+{test}
 // window=1
 // The game's slots, speed, fog (a .wgc, no lobby): computers to test against.
 // player1=user,human

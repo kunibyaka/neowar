@@ -56,7 +56,20 @@ function M.pick_manifest(arg, prompt, cb)
     return cb(nil)
   end
   if #all == 1 then return cb(all[1]) end
-  pick.select(all, { prompt = prompt or 'Which project?' }, function(picked)
+  pick.select(all, {
+    prompt = prompt or 'Which project?',
+    preview = function(path)
+      local text = util.read_file(path) or ''
+      local lines = vim.split(text:gsub('\r\n', '\n'), '\n', { plain = true })
+      if #lines > 300 then
+        local keep = vim.list_slice(lines, 1, 300)
+        keep[#keep + 1] = ('… (%d more lines)'):format(#lines - 300)
+        lines = keep
+      end
+      return lines
+    end,
+    preview_title = 'wc3.bni',
+  }, function(picked)
     cb(picked)
   end)
 end
@@ -165,57 +178,40 @@ end
 --- `cb(written_boolean)`.
 function M.choose_game(manifest_path, cb)
   local root = util.dirname(manifest_path)
-  local function ask()
-    vim.ui.input({ prompt = "The Warcraft III folder (1.26a/Reforged) for " .. root .. ': ' }, function(picked)
-      if not picked or picked == '' then return cb(false) end
-      picked = vim.fn.expand(picked)
-      if picked:sub(1, 1) ~= '/' and not picked:match('^%a:') then
-        picked = util.join(vim.uv.cwd(), picked)
-      end
-      local doc_text
-      local buf = vim.fn.bufnr(manifest_path)
-      if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
-        doc_text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
-      else
-        doc_text = util.read_file(manifest_path) or ''
-      end
-      local v = manifest.value(M.relative(root, picked))
-      local after
-      if #manifest.get(doc_text, 'project', 'game') > 0 then
-        after = manifest.set(doc_text, 'test', 'game', { v })
-      else
-        after = manifest.set(doc_text, 'project', 'game', { v })
-      end
-      M.settings_of(root, after, function(settings, err)
-        local test = settings and settings.test
-        -- Refuse only when settings did not recognise a game folder
-        -- (test.game): test.error also covers Test Map state (a
-        -- missing wc3-run), which must not block recording the folder.
-        if err or not test or not test.game then
-          local why = (test and test.error) or err or 'not a Warcraft III folder'
-          pick.select({ 'Choose Another…', 'Cancel' }, { prompt = 'WC3: ' .. why }, function(choice)
-            if choice == 'Choose Another…' then ask() else cb(false) end
-          end)
-          return
-        end
-        -- Write into the document (opened if needed) and save.
-        local target_buf = buf
-        if target_buf == -1 or not vim.api.nvim_buf_is_loaded(target_buf) then
-          vim.cmd.edit(vim.fn.fnameescape(manifest_path))
-          target_buf = vim.api.nvim_get_current_buf()
-        end
-        local diff = manifest.line_diff(doc_text, after)
-        vim.api.nvim_buf_set_lines(target_buf, diff.start, diff.end_ + (diff.end_ == diff.start and 0 or 0), false, diff.lines)
-        -- line_diff end is exclusive in JS terms (0-based index of the
-        -- first same line after); translate: set_lines end is that
-        -- same index when end_ points at the first unchanged line.
-        vim.bo[target_buf].modified = true
-        pcall(vim.api.nvim_buf_call, target_buf, function() vim.cmd.write() end)
-        cb(true)
-      end)
-    end)
+  local function write(picked)
+    local doc_text
+    local buf = vim.fn.bufnr(manifest_path)
+    if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
+      doc_text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+    else
+      doc_text = util.read_file(manifest_path) or ''
+    end
+    local v = manifest.value(M.relative(root, picked))
+    local after
+    if #manifest.get(doc_text, 'project', 'game') > 0 then
+      after = manifest.set(doc_text, 'test', 'game', { v })
+    else
+      after = manifest.set(doc_text, 'project', 'game', { v })
+    end
+    -- Write into the document (opened if needed) and save.
+    local target_buf = buf
+    if target_buf == -1 or not vim.api.nvim_buf_is_loaded(target_buf) then
+      vim.cmd.edit(vim.fn.fnameescape(manifest_path))
+      target_buf = vim.api.nvim_get_current_buf()
+    end
+    local diff = manifest.line_diff(doc_text, after)
+    vim.api.nvim_buf_set_lines(target_buf, diff.start,
+      diff.end_ + (diff.end_ == diff.start and 0 or 0), false, diff.lines)
+    vim.bo[target_buf].modified = true
+    pcall(vim.api.nvim_buf_call, target_buf, function() vim.cmd.write() end)
+    cb(true)
   end
-  ask()
+  require('neowar.game').pick({
+    prompt = "The game the project is for (its files are under the map's)",
+  }, function(picked, cancelled)
+    if cancelled or not picked then return cb(false) end
+    write(picked)
+  end)
 end
 
 return M

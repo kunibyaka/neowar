@@ -19,12 +19,14 @@ local bin = assert(os.getenv('NEOWAR_TEST_BIN'), 'NEOWAR_TEST_BIN not set')
 local input_queue = {}
 local select_queue = {}
 local notifications = {}
+local select_log = {}
 vim.ui.input = function(opts, cb)
   local v = table.remove(input_queue, 1)
   if v == nil then v = opts.default end
   cb(v)
 end
 vim.ui.select = function(items, opts, cb)
+  select_log[#select_log + 1] = { items = items, opts = opts }
   local want = table.remove(select_queue, 1)
   if want == nil then return cb(items[1]) end
   local function label(it)
@@ -128,6 +130,7 @@ end
 vim.cmd.edit(vim.fn.fnameescape(main_j))
 
 check(vim.fn.exists(':Wc3Transitions') == 2, ':Wc3Transitions registered')
+check(vim.fn.exists(':Wc3TransitionsLast') == 2, ':Wc3TransitionsLast registered')
 check(vim.fn.exists(':Wc3GameCheck') == 2, ':Wc3GameCheck registered')
 check(vim.fn.exists(':Wc3AngelScript') == 2, ':Wc3AngelScript registered')
 check(vim.fn.exists(':Wc3CheckWE') == 2, ':Wc3CheckWE registered')
@@ -299,13 +302,54 @@ check(ftxt:find('"name": "Foo"', 1, true) ~= nil and ftxt:find('"files": [', 1, 
 check(float_titles():find('WC3: tool map_info', 1, true) ~= nil, 'tool: float names the tool')
 close_floats()
 
+-- Without a name: the tool list from `wc3 mcp` `tools/list` (picked via
+-- the shared picker), its preview, then the arguments prompt.
+local cli = require('neowar.cli')
+cli._tools = nil
 calls, responses = {}, {}
-input_queue = { 'project_info', '{"path":"p"}' }
+local mcp_out = vim.json.encode({
+  jsonrpc = '2.0', id = 1, result = { protocolVersion = '2025-06-18' },
+}) .. '\n' .. vim.json.encode({
+  jsonrpc = '2.0', id = 2,
+  result = {
+    tools = {
+      {
+        name = 'project_info',
+        description = 'A project\'s settings and Test Map state\nMore text.',
+        inputSchema = {
+          type = 'object',
+          properties = {
+            path = { type = 'string', description = 'the wc3.bni or a file in it' },
+            dry = { type = 'boolean', default = false },
+          },
+          required = { 'path' },
+        },
+      },
+    },
+  },
+}) .. '\n'
+respond(0, mcp_out)
 respond(0, '{}')
+input_queue = { '{"path":"p"}' }
+select_queue = { 'project_info' }
 commands.tool({})
-check(calls[1] and calls[1].args[2] == 'project_info' and calls[1].opts.input == '{"path":"p"}',
-  'tool: prompts for name and arguments')
+select_queue = {}
+check(calls[1] and calls[1].args[1] == 'mcp'
+  and type(calls[1].opts.input) == 'string'
+  and calls[1].opts.input:find('"tools/list"', 1, true) ~= nil,
+  'tool: lists wc3 mcp tools when no name is given')
+check(calls[2] and calls[2].args[2] == 'project_info'
+  and calls[2].opts.input == '{"path":"p"}',
+  'tool: picked tool runs with the typed arguments')
 close_floats()
+local preview = cli.tool_preview(cli._tools[1])
+local preview_text = table.concat(preview, '\n')
+check(preview_text:find('A project\'s settings', 1, true) ~= nil,
+  'tool preview: description')
+check(preview_text:find('* path — string; the wc3.bni', 1, true) ~= nil,
+  'tool preview: required argument with its type and description')
+check(preview_text:find('dry — boolean; default false', 1, true) ~= nil,
+  'tool preview: optional argument and default')
 
 notifications = {}
 calls = {}
@@ -314,6 +358,68 @@ check(#calls == 0 and notified("aren't JSON"), "tool: bad JSON refused")
 respond(1, '', 'error: no tool nope')
 commands.tool({ 'nope', '{}' })
 check(notified('WC3: no tool nope'), 'tool: CLI error reported without its "error: "')
+
+-- Game folder picker (`neowar.game`): known folders shown with their
+-- versions (from `wc3 game`) and a preview of the check.
+local game = require('neowar.game')
+check(game.version_of({ kind = 'classic', version = '1.26.0.6401' }) == '1.26.0.6401',
+  'game: classic version')
+check(game.version_of({ kind = 'reforged', version = '3.0.1.24371' }) == 'Reforged 3.0.1.24371',
+  'game: Reforged version')
+check(game.version_of({ kind = 'classic' }) == 'version not known', 'game: unknown version')
+local result_lines = table.concat(game.format_result({
+  folder = '/g/one', game = true, kind = 'classic', version = '1.26.0.6401',
+  error = nil, runs = nil,
+}), '\n')
+check(result_lines:find('✓ /g/one', 1, true) ~= nil and result_lines:find('1.26.0.6401', 1, true) ~= nil
+  and result_lines:find('Test Map: ok', 1, true) ~= nil, 'game: good folder formatting')
+
+local g1 = fixture .. '/game1'
+vim.fn.mkdir(g1, 'p')
+util.write_file(g1 .. '/war3.mpq', '')
+game.remember(g1)
+check(game.remembered()[1] == g1, 'game: remembered folders')
+local g1_checked = '[{"folder":' .. vim.json.encode(g1)
+  .. ',"game":true,"kind":"classic","version":"1.26.0.6401","error":null,"runs":null}]'
+local chosen_game, cancelled_game
+select_queue = { '1.26.0.6401' }
+select_log = {}
+calls, responses = {}, {}
+respond(0, g1_checked)
+respond(0, g1_checked)
+game.pick({ prompt = 'Pick game' }, function(g, cancelled)
+  chosen_game, cancelled_game = g, cancelled
+end)
+check(calls[1] and calls[1].args[1] == 'game' and calls[1].args[2] == g1,
+  'game pick: known folders checked with wc3 game')
+local saw_version = false
+for _, item in ipairs(select_log[1] and select_log[1].items or {}) do
+  if tostring(item.label or ''):find('1.26.0.6401', 1, true) then saw_version = true end
+end
+check(saw_version, 'game pick: version shown in the row')
+check(chosen_game == g1 and cancelled_game == false, 'game pick: selected the folder')
+check(calls[2] and calls[2].args[1] == 'game' and calls[2].args[2] == g1,
+  'game pick: selection re-checked')
+os.remove(vim.fn.stdpath('state') .. '/neowar/games.json')
+
+-- New project from an AngelScript map: `wc3 angelscript` names its
+-- script, so wc3.bni gets script=as and [test] ujapi=1 (and out=map.w3x).
+local asdir = fixture .. '/asproj'
+vim.fn.mkdir(asdir, 'p')
+local asmap = asdir .. '/source.w3x'
+util.write_file(asmap, 'fake map bytes')
+calls, responses = {}, {}
+respond(0, '"war3map.as"')
+select_queue = { 'Later' }
+commands.new_project_from_map({ path = asmap })
+select_queue = {}
+local as_bni = util.read_file(asdir .. '/wc3.bni') or ''
+check(as_bni:find('script=as', 1, true) ~= nil, 'new project from map: script=as for AngelScript')
+check(as_bni:find('ujapi=1', 1, true) ~= nil, 'new project from map: [test] ujapi=1')
+check(as_bni:find('out=map.w3x', 1, true) ~= nil, 'new project from map: out=map.w3x')
+check(calls[1] and calls[1].args[1] == 'angelscript'
+  and calls[1].args[2] == asdir .. '/map.w3x',
+  'new project from map: wc3 angelscript run on the copied map')
 
 -- Real CLI checks (no network, no home changes): a dummy game folder and
 -- a map folder with war3map.as.

@@ -201,6 +201,50 @@ check(#picks == 2, 'catalogue picker then action menu')
 check(table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
   :find('ScreenTransitionName("Accordion")', 1, true) ~= nil, 'catalogue pick inserts script')
 
+-- Kept state: the last chosen transition, its time and parameters are
+-- remembered; reopening the transition starts from them (no prompting).
+local kept_file = vim.fn.stdpath('state') .. '/neowar/transitions.json'
+local kept = transitions.kept()
+check(kept.name == 'Accordion', 'kept: the transition name')
+check(kept.seconds == 2.5, 'kept: the time')
+check(type(kept.set) == 'table' and type(kept.set.Accordion) == 'table'
+  and kept.set.Accordion.pleats == 7, 'kept: the parameters')
+check(util.read_file(kept_file) ~= nil, 'kept: written to state')
+
+-- Preview lines name the transition, description, parameters and ranges.
+local pv = table.concat(transitions.preview(acc, nil), '\n')
+check(pv:find('Accordion', 1, true) ~= nil and pv:find('Parameters (', 1, true) ~= nil,
+  'preview: name and parameters')
+check(pv:find('pleats — integer, default 4 [1..12]', 1, true) ~= nil,
+  'preview: integer parameter with default and range')
+check(pv:find('direction — vector, default -1, 0', 1, true) ~= nil,
+  'preview: vector parameter')
+
+-- :Wc3TransitionsLast reopens the kept transition with kept settings.
+vim.api.nvim_win_set_buf(0, buf)
+vim.api.nvim_buf_set_lines(buf, 0, -1, false, { '', '' })
+vim.api.nvim_win_set_cursor(0, { 1, 0 })
+select_queue = { 'Insert script (jass)' }
+input_queue = {}
+picks = {}
+transitions.last({ language = 'jass' })
+vim.wait(15000, function()
+  local t = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+  return t:find('ScreenTransitionStart()', 1, true) ~= nil
+end, 25, false)
+local last_text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+check(last_text:find('ScreenTransitionTime(2.5)', 1, true) ~= nil,
+  'last: kept time used')
+check(last_text:find('ScreenTransitionRealParam("pleats", 7)', 1, true) ~= nil,
+  'last: kept parameters used')
+check(#picks == 1, 'last: goes straight to the action menu')
+
+-- Clear kept state; :Wc3TransitionsLast with none says so.
+os.remove(kept_file)
+notices = {}
+transitions.last({})
+check(noted('no transition used yet'), 'last: nothing kept is reported')
+
 -- Bad language and unknown name are reported.
 notices = {}
 transitions.open({ name = 'Accordion', language = 'lua', buf = buf, catalogue = cat })

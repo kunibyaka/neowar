@@ -85,16 +85,29 @@ Classic (1.26a) game folder:
   also as LSP code actions; block closers are inserted on Enter,
   configurable with `close_blocks = false`),
   `:Wc3Transitions [name] [jass|zinc]` (screen transitions: pick one,
-  set time/parameters, insert the generated script),
+  preview its description/parameters, set time/parameters, insert the
+  generated JASS/Zinc script), `:Wc3TransitionsLast` (the last one with
+  its kept time and parameters),
   `:Wc3GameCheck`, `:Wc3AngelScript`, `:Wc3CheckWE`, `:Wc3Assets`,
   `:Wc3AssetAdd`, `:Wc3McpInstall`, `:Wc3Tool` (the newer `wc3` CLI
   modes: game folders, AngelScript, World Editor checks, WarRaft assets,
-  MCP install and one-shot MCP tools), and
-  `:Wc3BuildServer` (below).
+  MCP install and one-shot MCP tools; `:Wc3Tool` without a name picks
+  one of the MCP server's tools with its description and arguments as a
+  preview), and
+  `:Wc3BuildServer` (below). New projects (`:Wc3NewProject`,
+  `:Wc3NewProjectFromMap`) write the current `wc3.bni` template; a map
+  whose script is its author's AngelScript (`wc3 angelscript`) gets
+  `script=as` and `[test] ujapi=1`. `:Wc3ChooseGame` and new-project game
+  prompts list known games with their version from `wc3 game` (and a
+  preview of the check: classic/Reforged, Test Map can run it or why
+  not).
 - **Pickers**: Telescope when it is on the runtimepath (fuzzy search,
   previews, the user's mappings), falling back to `vim.ui.select`
-  (dressing.nvim or another handler) when it isn't; `:Telescope neowar`
-  exposes projects, maps, builds and objects too.
+  (dressing.nvim or another handler) when it isn't. Previews cover
+  transitions (description, parameters and ranges), objects (rawcode,
+  name, kind, source), `wc3.bni` projects (the manifest text), maps,
+  files and tool arguments. `:Telescope neowar` exposes projects, maps,
+  builds, objects, transitions, transitions_last, games and tools.
 - **Buffer editors (phase 2)**: the trigger editor as buffers
   (`:Wc3TriggerView` — tree + trigger view over `TRIGGER_VIEW/EDIT/
   CHOICES/CATALOG`, toggle/move/copy/paste/new/params/variables/

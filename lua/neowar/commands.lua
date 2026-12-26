@@ -1776,9 +1776,28 @@ local function project_manifest_text(o)
   if o.roots then
     for _, r in ipairs(o.roots) do roots[#roots + 1] = 'root=' .. manifest.value(r) end
   end
-  text = text:gsub('{root}', #roots > 0 and table.concat(roots, '\n') or '// root=root', 1)
-  text = text:gsub('{code}', o.code and ('sources=' .. manifest.value(o.code)) or '// sources=src', 1)
-  text = text:gsub('{icons}', o.icons and 'source=icons' or '// source=icons', 1)
+  text = text:gsub('{root}', function()
+    return #roots > 0 and table.concat(roots, '\n') or '// root=root'
+  end, 1)
+  text = text:gsub('{code}', function()
+    return o.code and ('sources=' .. manifest.value(o.code)) or '// sources=src'
+  end, 1)
+  text = text:gsub('{script}', function()
+    if not o.angelscript then return '' end
+    return '// AngelScript: a war3map.as in a root is kept as it is; one in [code]\n'
+      .. '// sources= is one script with what the build makes (gg_unit_ ... seen in it).\n'
+      .. 'script=as\n'
+  end, 1)
+  text = text:gsub('{out}', function()
+    return manifest.value(o.out or 'build/map.w3x')
+  end, 1)
+  text = text:gsub('{test}', function()
+    if not o.angelscript then return '// [test]' end
+    return "// The map's script is AngelScript, which only UjAPI runs.\n[test]\nujapi=1"
+  end, 1)
+  text = text:gsub('{icons}', function()
+    return o.icons and 'source=icons' or '// source=icons'
+  end, 1)
   return text
 end
 
@@ -1801,89 +1820,14 @@ local function gitignore(project_dir, lines)
   util.write_file(file, was .. prefix .. table.concat(add, '\n') .. (#add > 0 and '\n' or ''))
 end
 
-local function games_file()
-  return vim.fn.stdpath('state') .. '/neowar/games.json'
-end
-
-local function remembered_games()
-  local text = util.read_file(games_file())
-  if not text then return {} end
-  local ok, decoded = pcall(vim.json.decode, text)
-  local out = {}
-  if ok and type(decoded) == 'table' then
-    for _, g in ipairs(decoded) do
-      if util.is_game_dir(g) then out[#out + 1] = g end
-    end
-  end
-  return out
-end
-
-local function remember_game(game)
-  if not game then return end
-  local all = { game }
-  for _, g in ipairs(remembered_games()) do
-    if g ~= game then all[#all + 1] = g end
-  end
-  for i = 21, #all do all[i] = nil end
-  vim.fn.mkdir(util.dirname(games_file()), 'p')
-  util.write_file(games_file(), vim.json.encode(all))
-end
-
---- Ask for the game's folder: a remembered one, one another project
---- names, another (typed, checked), or later. `cb(game|nil, cancelled)`.
+--- Ask for the game's folder: known ones with their versions through
+--- `wc3 game`, another (typed, checked), or later
+--- (`neowar.game.pick`). `cb(game|nil, cancelled)`.
 local function ask_game(cb)
-  local known, seen = {}, {}
-  local function add(g)
-    if g and util.is_game_dir(g) and not seen[g] then
-      seen[g] = true
-      known[#known + 1] = g
-    end
-  end
-  for _, g in ipairs(remembered_games()) do add(g) end
-  for _, f in ipairs(project.manifests(nil, 50)) do
-    local text = util.read_file(f)
-    if text then
-      for _, raw in ipairs(manifest.get(text, 'project', 'game')) do
-        local g = manifest.unvalue(raw)
-        if g ~= '' then
-          if g:sub(1, 1) ~= '/' and not g:match('^%a:') then
-            g = util.join(util.dirname(f), g)
-          end
-          add(g)
-        end
-      end
-    end
-  end
-  local items = {}
-  for _, g in ipairs(known) do items[#items + 1] = '📁 ' .. g end
-  items[#items + 1] = '📂 Choose the Game\'s Folder…'
-  items[#items + 1] = 'Later (game= in wc3.bni, when you have it)'
-  pick.select(items, { prompt = "The game the project is for (its files are under the map's)" }, function(picked)
-    if not picked then return cb(nil, true) end
-    if picked:sub(1, 4) == 'Later' then return cb(nil, false) end
-    if picked:find('Choose the Game', 1, true) then
-      local function ask_path()
-        vim.ui.input({ prompt = "The game's folder (Warcraft III 1.26a or Reforged): ", default = vim.uv.cwd() .. '/' }, function(folder)
-          if not folder or folder == '' then return cb(nil, true) end
-          folder = vim.fn.expand(folder)
-          if util.is_game_dir(folder) then
-            remember_game(folder)
-            cb(folder, false)
-          else
-            util.notify(folder .. " isn't a game's folder: no War3.mpq, War3x.mpq, War3Patch.mpq (Warcraft III) nor .build.info (Reforged) in it.", vim.log.levels.WARN)
-            ask_path()
-          end
-        end)
-      end
-      return ask_path()
-    end
-    local game = picked:sub(6) -- strip the 📁 + space prefix is unreliable; use known match
-    for _, g in ipairs(known) do
-      if picked:find(g, 1, true) then game = g end
-    end
-    remember_game(game)
-    cb(game, false)
-  end)
+  require('neowar.game').pick({
+    prompt = "The game the project is for (its files are under the map's)",
+    later = true,
+  }, cb)
 end
 
 function M.new_project(arg)
@@ -1962,16 +1906,26 @@ function M.new_project_from_map(arg)
         util.write_file(util.join(project_dir, base), util.read_file(the_map) or '')
         os.remove(the_map)
       end
-      vim.fn.mkdir(util.join(project_dir, ROOT), 'p')
-      local rel_game = game and project.relative(project_dir, game) or nil
-      util.write_file(util.join(project_dir, 'wc3.bni'),
-        project_manifest_text({ game = rel_game, roots = { base, ROOT } }))
-      local lines = vim.list_extend(vim.deepcopy(IGNORED), { BACKUP .. '/' })
-      local st = vim.uv.fs_stat(backup)
-      if st and st.size > BIG then lines[#lines + 1] = '/' .. base end
-      gitignore(project_dir, lines)
-      vim.cmd.edit(vim.fn.fnameescape(util.join(project_dir, 'wc3.bni')))
-      util.info('WC3: project made in ' .. project_dir .. ' (original kept in .backup/)')
+      local map_path = util.join(project_dir, base)
+      project.run_wc3({ 'angelscript', map_path }, {}, function(r)
+        local is_as = false
+        if r.code == 0 then
+          local ok, v = pcall(vim.json.decode, r.out or 'null')
+          is_as = ok and type(v) == 'string' and v ~= ''
+        end
+        vim.fn.mkdir(util.join(project_dir, ROOT), 'p')
+        local rel_game = game and project.relative(project_dir, game) or nil
+        util.write_file(util.join(project_dir, 'wc3.bni'),
+          project_manifest_text({ game = rel_game, roots = { base, ROOT }, out = base,
+            angelscript = is_as }))
+        local lines = vim.list_extend(vim.deepcopy(IGNORED), { BACKUP .. '/' })
+        local st = vim.uv.fs_stat(backup)
+        if st and st.size > BIG then lines[#lines + 1] = '/' .. base end
+        gitignore(project_dir, lines)
+        vim.cmd.edit(vim.fn.fnameescape(util.join(project_dir, 'wc3.bni')))
+        util.info('WC3: project made in ' .. project_dir
+          .. (is_as and ' (AngelScript map)' or '') .. ' (original kept in .backup/)')
+      end)
     end)
   end
   if map then return make(map) end
@@ -2099,7 +2053,13 @@ function M.map_files(arg)
   walk(map)
   if #found == 0 then return util.notify('WC3: no files listed in ' .. map) end
   table.sort(found)
-  pick.select(found, { prompt = util.basename(map) .. ' — open:' }, function(picked)
+  pick.select(found, {
+    prompt = util.basename(map) .. ' — open:',
+    preview = function(picked)
+      return { 'in ' .. map, 'file: ' .. picked }
+    end,
+    preview_title = 'Map file',
+  }, function(picked)
     if picked then
       vim.cmd.edit('wc3map://' .. picked)
     end
@@ -2115,7 +2075,22 @@ function M.maps()
   local maps = vim.fn.globpath(cwd, '**/*.{w3x,w3m}', false, true)
   for _, m in ipairs(maps) do found[#found + 1] = m end
   if #found == 0 then return util.notify('WC3: no wc3.bni projects or maps under ' .. cwd) end
-  pick.select(found, { prompt = 'WC3 Maps/Projects:' }, function(picked)
+  pick.select(found, {
+    prompt = 'WC3 Maps/Projects:',
+    preview = function(path)
+      if util.basename(path) == 'wc3.bni' then
+        return require('neowar.picker').manifest_preview(path)
+      end
+      local st = vim.uv.fs_stat(path)
+      return {
+        path,
+        st and ('size: %d bytes'):format(st.size or 0) or '',
+        st and ('modified: %s'):format(os.date('%Y-%m-%d %H:%M:%S',
+          math.floor(st.mtime or 0))) or '',
+      }
+    end,
+    preview_title = 'Project / Map',
+  }, function(picked)
     if not picked then return end
     vim.cmd.edit(vim.fn.fnameescape(picked))
   end)
@@ -2629,6 +2604,7 @@ function M.refactor_inline(opts) require('neowar.refactor').inline(opts) end
 -- Screen transitions and the CLI-only modes (implementations in their modules).
 
 function M.transitions(opts) require('neowar.transitions').open(opts) end
+function M.transitions_last(opts) require('neowar.transitions').last(opts) end
 function M.game_check(args) require('neowar.cli').game_check(args) end
 function M.angelscript(arg) require('neowar.cli').angelscript(arg) end
 function M.check_we(args) require('neowar.cli').check_we(args) end

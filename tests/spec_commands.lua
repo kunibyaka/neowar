@@ -394,8 +394,13 @@ check(read(frommap .. '/map.w3x') == 'fake map bytes for the copy test',
 check(vim.uv.fs_stat(orig) == nil, ':Wc3NewProjectFromMap removes the original name')
 check(#vim.fn.glob(frommap .. '/.backup/*orig.w3x', false, true) > 0,
   ':Wc3NewProjectFromMap keeps the original in .backup/')
-check(((read(frommap .. '/wc3.bni') or ''):find('root=map.w3x', 1, true) ~= nil),
-  ':Wc3NewProjectFromMap roots the map')
+check(wait_until(function()
+  return ((read(frommap .. '/wc3.bni') or ''):find('root=map.w3x', 1, true)) ~= nil
+end, 30000), ':Wc3NewProjectFromMap roots the map')
+check(((read(frommap .. '/wc3.bni') or ''):find('out=map.w3x', 1, true)) ~= nil,
+  ':Wc3NewProjectFromMap keeps the map its build writes (out=map.w3x)')
+check(((read(frommap .. '/wc3.bni') or ''):find('ujapi=1', 1, true)) == nil,
+  ':Wc3NewProjectFromMap: no AngelScript for a JASS map')
 
 -- ------------------------------------------------------------ :Wc3Fix
 local fixme = fixture .. '/src/fixme.j'
@@ -680,7 +685,9 @@ do
       local last = select_log[#select_log]
       if not last or last.prompt ~= 'WC3 Objects — open:' then return false end
       for _, it in ipairs(last.items) do
-        if type(it) == 'string' and it:find('h001', 1, true) then return true end
+        local label = type(it) == 'string' and it
+          or (type(it) == 'table' and type(it.label) == 'string' and it.label) or ''
+        if label:find('h001', 1, true) then return true end
       end
       return false
     end, 30000)

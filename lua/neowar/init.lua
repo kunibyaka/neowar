@@ -215,6 +215,9 @@ local function register_commands()
   cmd('Wc3Transitions', function(a)
     commands.transitions({ name = a.fargs[1], language = a.fargs[2] })
   end, { nargs = '*', desc = 'neowar: pick a screen transition and insert its script' })
+  cmd('Wc3TransitionsLast', function(a)
+    commands.transitions_last({ language = a.fargs[1] })
+  end, { nargs = '?', desc = 'neowar: insert the last screen transition (kept settings)' })
   cmd('Wc3GameCheck', function(a) commands.game_check(a.fargs) end,
     { nargs = '*', complete = 'file', desc = "neowar: check folders as the game's (wc3 game)" })
   cmd('Wc3AngelScript', function(a) commands.angelscript(first_arg(a)) end,

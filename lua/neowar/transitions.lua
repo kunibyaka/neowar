@@ -189,18 +189,120 @@ local function format_transition(t)
   return t.name .. (t.description and (' — ' .. t.description) or '') .. tags
 end
 
+--- Preview lines for the picker: author, description, tags, textures and
+--- every parameter with its kind, default and range (`state`: current
+--- time and values).
+function M.preview(t, state)
+  local lines = { t.name }
+  if t.author or t.license then
+    lines[#lines + 1] = ('by %s%s'):format(t.author or '?',
+      t.license and (' (' .. t.license .. ')') or '')
+  end
+  if t.description and t.description ~= '' then
+    lines[#lines + 1] = ''
+    lines[#lines + 1] = t.description
+  end
+  if t.tags and #t.tags > 0 then
+    lines[#lines + 1] = ''
+    lines[#lines + 1] = 'Tags: ' .. table.concat(t.tags, ', ')
+  end
+  if t.textures and #t.textures > 0 then
+    lines[#lines + 1] = 'Textures: ' .. table.concat(t.textures, ', ')
+  end
+  if state then
+    lines[#lines + 1] = ''
+    lines[#lines + 1] = ('Current: time %ss'):format(numstr(state.seconds))
+  end
+  local params = t.params or {}
+  lines[#lines + 1] = ''
+  lines[#lines + 1] = ('Parameters (%d):'):format(#params)
+  for _, p in ipairs(params) do
+    local kind = p.kind and tostring(p.kind) or 'not settable by a native'
+    local dflt = M.format_default(p)
+    local range = ''
+    if p.min ~= nil or p.max ~= nil then
+      range = (' [%s..%s]'):format(p.min ~= nil and numstr(p.min) or '-',
+        p.max ~= nil and numstr(p.max) or '-')
+    end
+    lines[#lines + 1] = ('  %s — %s, default %s%s'):format(p.name, kind,
+      dflt ~= '' and dflt or '?', range)
+    if p.description and p.description ~= '' then
+      lines[#lines + 1] = '      ' .. p.description
+    end
+  end
+  return lines
+end
+
+local function kept_file()
+  return vim.fn.stdpath('state') .. '/neowar/transitions.json'
+end
+
+--- What was picked and set last (`{name, seconds, set}`; `set` maps a
+--- transition's name to its parameters), as the extension's kept state.
+function M.kept()
+  local out = { seconds = 1, set = {} }
+  local text = util.read_file(kept_file())
+  if not text then return out end
+  local ok, v = pcall(vim.json.decode, text)
+  if not ok or type(v) ~= 'table' then return out end
+  if type(v.name) == 'string' and v.name ~= '' then out.name = v.name end
+  if type(v.seconds) == 'number' then out.seconds = v.seconds end
+  if type(v.set) == 'table' then
+    for name, params in pairs(v.set) do
+      if type(params) == 'table' then out.set[name] = clean(params) end
+    end
+  end
+  return out
+end
+
+local function save_kept(name, seconds, params)
+  local k = M.kept()
+  k.name = name
+  k.seconds = seconds
+  local set = {}
+  for tname, ps in pairs(k.set or {}) do
+    local copy = {}
+    for pname, pv in pairs(ps) do copy[pname] = pv end
+    if next(copy) ~= nil then set[tname] = copy end
+  end
+  local mine = {}
+  for pname, pv in pairs(params or {}) do mine[pname] = pv end
+  if next(mine) ~= nil then set[name] = mine end
+  local doc = {
+    name = k.name,
+    seconds = k.seconds,
+    set = next(set) ~= nil and set or vim.empty_dict(),
+  }
+  vim.fn.mkdir(util.dirname(kept_file()), 'p')
+  util.write_file(kept_file(), vim.json.encode(doc))
+end
+
+--- `:Wc3TransitionsLast [jass|zinc]`: the transition used last, with its
+--- kept time and parameters (opened in the menu: Enter inserts it).
+function M.last(opts)
+  opts = opts or {}
+  local k = M.kept()
+  if not k.name then
+    return util.notify('WC3: no transition used yet (:Wc3Transitions).', vim.log.levels.WARN)
+  end
+  return M.open({ name = k.name, language = opts.language, buf = opts.buf })
+end
+
 local function menu(t, state, target, opts)
   local function back()
     menu(t, state, target, opts)
   end
-  local items = {
-    { key = 'insert', label = ('Insert script (%s)'):format(state.lang) },
-    { key = 'time', label = ('Time — %ss (0 to 60)'):format(numstr(state.seconds)) },
-  }
-  local params = {}
+  local items = {}
+  local langs = state.lang == 'zinc' and { 'zinc', 'jass' } or { 'jass', 'zinc' }
+  for _, lang in ipairs(langs) do
+    items[#items + 1] = {
+      key = 'insert', lang = lang,
+      label = ('Insert script (%s)'):format(lang),
+    }
+  end
+  items[#items + 1] = { key = 'time', label = ('Time — %ss (0 to 60)'):format(numstr(state.seconds)) }
   for _, p in ipairs(t.params or {}) do
     if p.kind ~= nil and p.kind ~= vim.NIL then
-      params[#params + 1] = p
       local current = state.params[p.name]
       local shown = current ~= nil and M.format_value(p, current) or 'default'
       local desc = p.description and (' — ' .. p.description) or ''
@@ -221,11 +323,16 @@ local function menu(t, state, target, opts)
   pick.select(items, {
     prompt = t.name .. (t.description and (' — ' .. t.description) or ''),
     format_item = function(it) return it.label end,
+    preview = function() return M.preview(t, state) end,
+    preview_title = 'Transition',
   }, function(choice)
     if not choice or choice.key == 'cancel' then return end
     if choice.key == 'insert' then
+      local lang = choice.lang or state.lang
+      state.lang = lang
+      save_kept(t.name, state.seconds, state.params)
       local asked = {
-        name = t.name, seconds = state.seconds, language = state.lang,
+        name = t.name, seconds = state.seconds, language = lang,
       }
       if next(state.params) ~= nil then asked.params = state.params end
       M.code(asked, function(text, err)
@@ -235,7 +342,7 @@ local function menu(t, state, target, opts)
         end
         local ok, ierr = M.insert_code(target.buf, target.row, target.col, text)
         if not ok then return util.error('WC3 Transitions: ' .. tostring(ierr)) end
-        util.info(('WC3: inserted the %s transition (%s)'):format(t.name, state.lang))
+        util.info(('WC3: inserted the %s transition (%s)'):format(t.name, lang))
       end)
       return
     elseif choice.key == 'time' then
@@ -247,6 +354,7 @@ local function menu(t, state, target, opts)
           local n = tonumber(trim(v))
           if n and n >= 0 and n <= 60 then
             state.seconds = n
+            save_kept(t.name, state.seconds, state.params)
           else
             util.notify('WC3: time: a number 0 to 60.', vim.log.levels.WARN)
           end
@@ -264,10 +372,9 @@ local function menu(t, state, target, opts)
           local value, perr = M.parse_value(p, v)
           if perr then
             util.notify('WC3: ' .. p.name .. ': ' .. perr, vim.log.levels.WARN)
-          elseif value == nil then
-            state.params[p.name] = nil
           else
             state.params[p.name] = value
+            save_kept(t.name, state.seconds, state.params)
           end
         end
         back()
@@ -281,6 +388,7 @@ local function menu(t, state, target, opts)
         if v ~= nil then
           v = trim(v)
           state.params[name] = v ~= '' and v or nil
+          save_kept(t.name, state.seconds, state.params)
         end
         back()
       end)
@@ -319,35 +427,50 @@ function M.open(opts)
   else
     language = M.language_for(buf)
   end
+  local kept = M.kept()
+  local function state_for(t)
+    local params = {}
+    local saved = kept.set and kept.set[t.name]
+    if type(saved) == 'table' then
+      for k, v in pairs(saved) do params[k] = v end
+    end
+    local seconds = kept.name == t.name and kept.seconds or 1
+    return { seconds = seconds, params = params, lang = language }
+  end
   local function chosen(t)
     if not t then return end
-    menu(t, { seconds = 1, params = {}, lang = language }, target, opts)
+    menu(t, state_for(t), target, opts)
   end
-  if opts.catalogue then
-    local list = opts.catalogue
+  local function preview_of(t)
+    return M.preview(t, state_for(t))
+  end
+  local function pick_catalogue(list)
     if opts.name then
       for _, t in ipairs(list) do
         if t.name == opts.name or t.name:lower() == opts.name:lower() then return chosen(t) end
       end
       return util.error('WC3 Transitions: no transition "' .. opts.name .. '".')
     end
-    return pick.select(list, {
-      prompt = 'WC3 Screen Transitions',
-      format_item = format_transition,
-    }, chosen)
-  end
-  M.fetch_catalogue(function(list, err)
-    if not list then return util.error('WC3 Transitions: ' .. tostring(err)) end
-    if opts.name then
-      for _, t in ipairs(list) do
-        if t.name == opts.name or t.name:lower() == opts.name:lower() then return chosen(t) end
+    local default_index = nil
+    if kept.name then
+      for i, t in ipairs(list) do
+        if t.name == kept.name then default_index = i break end
       end
-      return util.error('WC3 Transitions: no transition "' .. opts.name .. '".')
     end
     pick.select(list, {
       prompt = 'WC3 Screen Transitions',
       format_item = format_transition,
+      preview = preview_of,
+      preview_title = 'Transition',
+      default_selection_index = default_index,
     }, chosen)
+  end
+  if opts.catalogue then
+    return pick_catalogue(opts.catalogue)
+  end
+  M.fetch_catalogue(function(list, err)
+    if not list then return util.error('WC3 Transitions: ' .. tostring(err)) end
+    pick_catalogue(list)
   end)
 end
 

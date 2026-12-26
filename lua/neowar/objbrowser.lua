@@ -212,7 +212,7 @@ local function show(id, entries)
   local ordered = {}
   for _, code in ipairs(codes) do ordered[#ordered + 1] = by_code[code] end
   M.resolve(id, codes, function(resolved)
-    local items, targets = {}, {}
+    local items = {}
     for i, e in ipairs(ordered) do
       local r = resolved[e.code]
       local label = ('%s  %s (%s)'):format(e.code,
@@ -221,16 +221,31 @@ local function show(id, entries)
       if e.parent and (not r or not r.name) then
         label = label .. '  <' .. e.parent .. '>'
       end
-      items[i] = label .. '  — ' .. e.source
-      targets[i] = e
+      items[i] = {
+        label = label .. '  — ' .. e.source,
+        entry = e,
+        resolved = r,
+      }
     end
-    pick.select(items, { prompt = 'WC3 Objects — open:' }, function(picked)
-      if not picked then return end
-      local target = nil
-      for i, item in ipairs(items) do
-        if item == picked then target = targets[i] break end
-      end
-      if target then open_entry(target) end
+    pick.select(items, {
+      prompt = 'WC3 Objects — open:',
+      format_item = function(it) return it.label end,
+      preview = function(it)
+        local e, r = it.entry, it.resolved
+        local lines = {
+          'rawcode: ' .. tostring(e.code),
+          'name:    ' .. tostring((r and r.name) or '(unnamed)'),
+          'kind:    ' .. tostring((r and r.kind) or e.kind or '?'),
+          'file:    ' .. tostring(e.inner or e.file or '?'),
+          'line:    ' .. tostring(e.line or '?'),
+        }
+        if e.parent then lines[#lines + 1] = 'base:    ' .. tostring(e.parent) end
+        if e.inner then lines[#lines + 1] = 'in map:  ' .. tostring(e.inner) end
+        return lines
+      end,
+      preview_title = 'Object',
+    }, function(picked)
+      if picked and picked.entry then open_entry(picked.entry) end
     end)
   end)
 end
@@ -602,37 +617,49 @@ function M.standards(kind_arg)
           return util.notify("WC3: no " .. kind .. " objects in the game's files.")
         end
         M.resolve(manifest_path, ids, function(resolved)
-          local items, targets = {}, {}
+          local items = {}
           for i, code in ipairs(ids) do
             local r = resolved[code]
-            items[i] = ('%s  %s (%s)'):format(code,
-              (r and r.name) or '(unnamed)', (r and r.kind) or kind)
-            targets[i] = code
+            items[i] = {
+              label = ('%s  %s (%s)'):format(code,
+                (r and r.name) or '(unnamed)', (r and r.kind) or kind),
+              code = code,
+              resolved = r,
+            }
           end
-          pick.select(items, { prompt = 'WC3 ' .. kind .. ' objects (standard) — open:' },
-            function(picked)
-              if not picked then return end
-              local code, r = nil, nil
-              for i, item in ipairs(items) do
-                if item == picked then
-                  code, r = targets[i], resolved[targets[i]]
-                  break
+          pick.select(items, {
+            prompt = 'WC3 ' .. kind .. ' objects (standard) — open:',
+            format_item = function(it) return it.label end,
+            preview = function(it)
+              local r = it.resolved
+              local lines = {
+                'rawcode: ' .. tostring(it.code),
+                'name:    ' .. tostring((r and r.name) or '(unnamed)'),
+                'kind:    ' .. tostring((r and r.kind) or kind),
+                'source:  the game\'s ' .. tostring(info.slk),
+                '',
+                'Enter: info / create a changed copy in the project',
+              }
+              return lines
+            end,
+            preview_title = 'Standard object',
+          }, function(picked)
+            if not picked then return end
+            local code, r = picked.code, picked.resolved
+            if not code then return end
+            pick.select({ 'Info', 'Create changed copy', 'Cancel' },
+              { prompt = code .. ' —' }, function(action)
+                if action == 'Create changed copy' then
+                  M._create_changed_copy(manifest_path, kind, code)
+                elseif action == 'Info' then
+                  util.float({
+                    ('%s: %s (%s)'):format(code,
+                      (r and r.name) or '(unnamed)', (r and r.kind) or kind),
+                    'standard object — edit it by creating a changed copy',
+                  }, { title = 'WC3: Object', enter = true })
                 end
-              end
-              if not code then return end
-              pick.select({ 'Info', 'Create changed copy', 'Cancel' },
-                { prompt = code .. ' —' }, function(action)
-                  if action == 'Create changed copy' then
-                    M._create_changed_copy(manifest_path, kind, code)
-                  elseif action == 'Info' then
-                    util.float({
-                      ('%s: %s (%s)'):format(code,
-                        (r and r.name) or '(unnamed)', (r and r.kind) or kind),
-                      'standard object — edit it by creating a changed copy',
-                    }, { title = 'WC3: Object', enter = true })
-                  end
-                end)
-            end)
+              end)
+          end)
         end)
       end)
   end

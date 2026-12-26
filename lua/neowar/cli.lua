@@ -28,6 +28,16 @@ local function decode_json(text)
   return nil
 end
 
+--- Drop JSON nulls (`vim.NIL`) recursively.
+local function clean_tool(v)
+  if type(v) ~= 'table' then return v end
+  local out = {}
+  for k, item in pairs(v) do
+    if item ~= vim.NIL then out[k] = clean_tool(item) end
+  end
+  return out
+end
+
 local function safe_abs(path)
   if not path or path == '' then return path end
   path = vim.fn.expand(path)
@@ -78,34 +88,17 @@ end
 --- float: which game, its version, whether Test Map can run it.
 function M.game_check(args)
   args = args or {}
+  local game = require('neowar.game')
   local folders = {}
   for _, a in ipairs(args) do
     if a ~= '' then folders[#folders + 1] = a end
   end
   local function check(list)
-    project.run_wc3(vim.list_extend({ 'game' }, list), {}, function(r)
-      if r.code ~= 0 then return util.error('WC3: ' .. err_text(r)) end
-      local list_ok, checked = pcall(vim.json.decode, r.out or '')
-      if not list_ok or type(checked) ~= 'table' then
-        return util.error('WC3: wc3 game: the answer is not JSON')
-      end
+    game.check(list, function(checked, err)
+      if not checked then return util.error('WC3: ' .. tostring(err)) end
       local lines = {}
       for _, c in ipairs(checked) do
-        if c.error and c.error ~= vim.NIL and c.error ~= '' then
-          lines[#lines + 1] = '✗ ' .. tostring(c.folder)
-          lines[#lines + 1] = '  ' .. tostring(c.error)
-        else
-          lines[#lines + 1] = '✓ ' .. tostring(c.folder)
-          local ver = c.version
-          if ver == nil or ver == vim.NIL or ver == '' then ver = 'version not known' end
-          if c.kind == 'reforged' then ver = 'Reforged ' .. tostring(ver) end
-          lines[#lines + 1] = '  ' .. tostring(ver)
-          if c.runs and c.runs ~= vim.NIL and c.runs ~= '' then
-            lines[#lines + 1] = '  Test Map: ' .. tostring(c.runs)
-          else
-            lines[#lines + 1] = '  Test Map: ok'
-          end
-        end
+        vim.list_extend(lines, game.format_result(c))
       end
       util.float(lines, { title = 'WC3: Game folders', enter = true })
     end)
@@ -359,8 +352,119 @@ function M.mcp_install(args)
   end
 end
 
+--- The MCP server's tools (`wc3 mcp` `tools/list`, cached for the
+--- session): `cb(tools|nil, error)`, each `{name, description, inputSchema}`.
+function M.list_tools(cb, force)
+  if M._tools and not force then return cb(M._tools) end
+  local input = vim.json.encode({
+    jsonrpc = '2.0', id = 1, method = 'initialize', params = {},
+  }) .. '\n' .. vim.json.encode({
+    jsonrpc = '2.0', id = 2, method = 'tools/list', params = vim.empty_dict(),
+  }) .. '\n'
+  project.run_wc3({ 'mcp' }, { input = input }, function(r)
+    if r.code ~= 0 then
+      return cb(nil, err_text(r))
+    end
+    local tools = nil
+    for line in (r.out or ''):gmatch('[^\n]+') do
+      local ok, msg = pcall(vim.json.decode, line)
+      if ok and type(msg) == 'table' and msg.id == 2 and type(msg.result) == 'table' then
+        tools = msg.result.tools
+      end
+    end
+    if type(tools) ~= 'table' then
+      return cb(nil, 'wc3 mcp: tools/list gave no tools')
+    end
+    for i, t in ipairs(tools) do tools[i] = clean_tool(t) end
+    M._tools = tools
+    cb(tools)
+  end)
+end
+
+local function short_desc(t)
+  local d = t.description or ''
+  local first = d:match('^([^\n]*)') or ''
+  if #first > 110 then first = first:sub(1, 110) .. '…' end
+  return first
+end
+
+--- The preview lines for one MCP tool: its description and the
+--- properties of its `inputSchema` (type, required, default, description).
+function M.tool_preview(t)
+  local lines = { t.name }
+  if t.description and t.description ~= '' then
+    lines[#lines + 1] = ''
+    lines[#lines + 1] = t.description
+  end
+  local schema = t.inputSchema
+  local props = type(schema) == 'table' and type(schema.properties) == 'table'
+    and schema.properties or {}
+  local required = {}
+  if type(schema) == 'table' and type(schema.required) == 'table' then
+    for _, r in ipairs(schema.required) do required[r] = true end
+  end
+  local names = {}
+  for k in pairs(props) do names[#names + 1] = k end
+  table.sort(names, function(a, b)
+    if (required[a] and true or false) ~= (required[b] and true or false) then
+      return required[a] and true or false
+    end
+    return tostring(a) < tostring(b)
+  end)
+  if #names == 0 then
+    lines[#lines + 1] = ''
+    lines[#lines + 1] = 'Takes no arguments.'
+    return lines
+  end
+  lines[#lines + 1] = ''
+  lines[#lines + 1] = ('Arguments (%d):'):format(#names)
+  for _, k in ipairs(names) do
+    local p = props[k]
+    local ty = type(p) == 'table' and p.type or nil
+    if type(ty) == 'table' then ty = table.concat(ty, '|') end
+    local bits = { tostring(ty or 'any') }
+    if p and p.description then
+      local d = tostring(p.description):match('^([^\n]*)') or ''
+      if #d > 90 then d = d:sub(1, 90) .. '…' end
+      bits[#bits + 1] = d
+    end
+    if p and p.default ~= nil and p.default ~= vim.NIL then
+      bits[#bits + 1] = 'default ' .. vim.json.encode(p.default)
+    end
+    lines[#lines + 1] = ('  %s%s — %s'):format(
+      required[k] and '* ' or '  ', tostring(k), table.concat(bits, '; '))
+  end
+  if next(required) ~= nil then
+    lines[#lines + 1] = ''
+    lines[#lines + 1] = '* required'
+  end
+  return lines
+end
+
+local function tool_arg_names(t)
+  local schema = t.inputSchema
+  local props = type(schema) == 'table' and type(schema.properties) == 'table'
+    and schema.properties or {}
+  local required, others = {}, {}
+  local req = {}
+  if type(schema) == 'table' and type(schema.required) == 'table' then
+    for _, r in ipairs(schema.required) do req[r] = true end
+  end
+  local names = {}
+  for k in pairs(props) do names[#names + 1] = k end
+  table.sort(names)
+  for _, k in ipairs(names) do
+    if req[k] then required[#required + 1] = k .. '*' else others[#others + 1] = k end
+  end
+  local all = vim.list_extend(required, others)
+  if #all == 0 then return nil end
+  return table.concat(all, ', ')
+end
+
 --- `:Wc3Tool [name] [json-args]`: one of the MCP server's tools via
 --- `wc3 tool <name>`, its JSON arguments from stdin and answer in a float.
+--- Without a name, pick one of the server's tools (Telescope when
+--- installed, with its description and arguments as a preview).
 function M.tool(args)
   args = args or {}
   local name = args[1]
@@ -384,10 +488,14 @@ function M.tool(args)
       util.float(lines, { title = 'WC3: tool ' .. n, enter = true, filetype = 'json' })
     end)
   end
-  local function with_name(n)
+  local function with_name(n, tool)
     if input == nil then
+      local names = tool and tool_arg_names(tool)
+      local prompt = names
+        and ('JSON arguments for %s (%s): '):format(n, names)
+        or ('JSON arguments for %s (empty: {}): '):format(n)
       return vim.ui.input({
-        prompt = ('JSON arguments for %s (empty: {}): '):format(n),
+        prompt = prompt,
         default = '{}',
       }, function(v)
         if v == nil then return end
@@ -397,13 +505,26 @@ function M.tool(args)
     with_args(n, input)
   end
   name = trim(name)
-  if name == '' then
-    return vim.ui.input({ prompt = 'MCP tool (wc3 tool): ' }, function(v)
-      v = trim(v)
-      if v ~= '' then with_name(v) end
+  if name ~= '' then return with_name(name, nil) end
+  M.list_tools(function(tools, err)
+    if not tools then
+      -- No tool list: ask for a name as before.
+      return vim.ui.input({ prompt = 'MCP tool (wc3 tool): ' }, function(v)
+        v = trim(v)
+        if v ~= '' then with_name(v, nil) end
+      end)
+    end
+    pick.select(tools, {
+      prompt = 'WC3 MCP tools (wc3 tool)',
+      format_item = function(t)
+        return t.name .. (t.description and (' — ' .. short_desc(t)) or '')
+      end,
+      preview = function(t) return M.tool_preview(t) end,
+      preview_title = 'MCP tool',
+    }, function(t)
+      if t then with_name(t.name, t) end
     end)
-  end
-  with_name(name)
+  end)
 end
 
 return M

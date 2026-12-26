@@ -9,6 +9,29 @@ local pick = require('neowar.pick')
 
 local M = {}
 
+--- Preview lines of a `wc3.bni` (capped at `most` lines).
+local function manifest_preview(path, most)
+  local text = util.read_file(path) or ''
+  local lines = vim.split(text:gsub('\r\n', '\n'), '\n', { plain = true })
+  most = most or 300
+  if #lines > most then
+    lines = vim.list_slice(lines, 1, most)
+    lines[#lines + 1] = ('… (%d more lines)'):format(#lines)
+  end
+  return lines
+end
+M.manifest_preview = manifest_preview
+
+local function stat_preview(path)
+  local lines = { path }
+  local st = vim.uv.fs_stat(path)
+  if st then
+    lines[#lines + 1] = ('size: %d bytes, modified: %s'):format(st.size or 0,
+      os.date('%Y-%m-%d %H:%M:%S', math.floor(st.mtime or 0)))
+  end
+  return lines
+end
+
 function M.projects(opts, cb)
   opts = opts or {}
   local all = project.manifests(opts.root or vim.uv.cwd(), 200)
@@ -17,7 +40,11 @@ function M.projects(opts, cb)
     if cb then cb(nil) end
     return
   end
-  pick.select(all, { prompt = opts.prompt or 'WC3 projects' }, function(choice)
+  pick.select(all, {
+    prompt = opts.prompt or 'WC3 projects',
+    preview = function(path) return manifest_preview(path) end,
+    preview_title = 'wc3.bni',
+  }, function(choice)
     if cb then cb(choice) end
   end)
 end
@@ -70,7 +97,11 @@ function M.maps_picker()
     util.notify('WC3: no .w3x/.w3m maps found under cwd.', vim.log.levels.WARN)
     return
   end
-  pick.select(all, { prompt = 'WC3 maps' }, function(choice)
+  pick.select(all, {
+    prompt = 'WC3 maps',
+    preview = stat_preview,
+    preview_title = 'Map',
+  }, function(choice)
     if choice then vim.cmd.edit(vim.fn.fnameescape(choice)) end
   end)
 end
@@ -114,6 +145,17 @@ function M.object_codes()
   pick.select(entries, {
     prompt = 'WC3 objects',
     format_item = function(it) return it.label end,
+    preview = function(it)
+      local st = vim.uv.fs_stat(it.path)
+      return {
+        'rawcode:  ' .. it.code,
+        'file:     ' .. it.path,
+        st and ('size:     ' .. tostring(st.size) .. ' bytes') or '',
+        '',
+        'Enter: edit this object\'s fields',
+      }
+    end,
+    preview_title = 'Object',
   }, function(choice)
     if not choice then return end
     require('neowar.objeditor').open({ path = choice.path }, choice.code)
@@ -128,6 +170,9 @@ function M.pick()
     { label = 'Objects (browser)', fn = M.objects },
     { label = 'Objects (rawcodes)', fn = M.object_codes },
     { label = 'Map list (commands)', fn = M.maps },
+    { label = 'Screen transitions', fn = function() require('neowar.transitions').open({}) end },
+    { label = 'MCP tool (wc3 mcp)', fn = function() require('neowar.cli').tool({}) end },
+    { label = 'Game folders (wc3 game)', fn = function() require('neowar.cli').game_check({}) end },
   }
   table.insert(items, { label = 'Test map', fn = function() require('neowar.commands').test_map(nil) end })
   table.insert(items, { label = 'Test last map', fn = function() require('neowar.commands').test_map_last() end })

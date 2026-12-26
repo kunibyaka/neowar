@@ -281,6 +281,18 @@ function M.move_to_file(opts)
   pick.select(items, {
     prompt = "Move '" .. name .. "' to File",
     format_item = function(it) return it.label end,
+    preview = function(it)
+      if not it.path then return { it.label } end
+      local text = util.read_file(it.path) or ''
+      local lines = vim.split(text:gsub('\r\n', '\n'), '\n', { plain = true })
+      if #lines > 200 then
+        local keep = vim.list_slice(lines, 1, 200)
+        keep[#keep + 1] = ('… (%d more lines)'):format(#lines - 200)
+        lines = keep
+      end
+      return lines
+    end,
+    preview_title = 'Target file',
   }, function(choice)
     if not choice then return end
     if choice.new then
