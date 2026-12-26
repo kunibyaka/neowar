@@ -657,6 +657,12 @@ function M.project_info(arg)
       }
       if test.error then lines[#lines + 1] = '  error:   ' .. test.error end
       lines[#lines + 1] = ''
+      lines[#lines + 1] = 'UjAPI / AngelScript:'
+      local uj = require('neowar.ujapi').inspect(manifest_path)
+      for _, l in ipairs(require('neowar.ujapi').summary_lines(uj)) do
+        lines[#lines + 1] = '  ' .. l
+      end
+      lines[#lines + 1] = ''
       lines[#lines + 1] = 'Sections (wc3 settings):'
       for _, s in ipairs(settings.sections or {}) do
         lines[#lines + 1] = '  [' .. (s.name or '?') .. ']'
@@ -2560,6 +2566,10 @@ function M.status()
   local cfg = require('neowar.config').get()
   lines[#lines + 1] = 'build on save: ' .. (cfg.build_on_save and 'on' or 'off')
   lines[#lines + 1] = 'build on external change: ' .. (cfg.build_on_external_change and 'on' or 'off')
+  if manifest_path then
+    local uj = require('neowar.ujapi').inspect(manifest_path)
+    lines[#lines + 1] = 'ujapi:    ' .. (uj.found or '(not found)')
+  end
   if st.busy_count > 0 then
     lines[#lines + 1] = ''
     lines[#lines + 1] = 'Busy:'
@@ -2793,6 +2803,10 @@ end
 -- Placed things pickers (delegate; placement.lua).
 function M.units(args) return require('neowar.placement').units(args) end
 function M.doodads(args) return require('neowar.placement').doodads(args) end
+
+-- UjAPI status/install (delegate; ujapi.lua).
+function M.ujapi(args) return require('neowar.ujapi').status_command(args) end
+function M.ujapi_install(args) return require('neowar.ujapi').install_command(args) end
 
 -- Asset audit (delegate; audit.lua).
 function M.missing_assets(args) return require('neowar.audit').missing_assets(args) end

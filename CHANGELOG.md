@@ -95,6 +95,12 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- UjAPI/AngelScript status: `:Wc3Ujapi [project]` reports the resolved
+  UjAPI folder (`config.ujapi`, `$WC3_UJAPI`, `<plugin>/ujapi`,
+  `~/.wc3/ujapi`), required files, project `script=as`/`ujapi`/natives
+  and `.as` entry files with warnings; `:Wc3UjapiInstall [folder]` copies
+  the UjAPI files to `~/.wc3/ujapi`. `:checkhealth`, `:Wc3ProjectInfo`
+  and `:Wc3Status` show it too; `config.ujapi` selects a folder.
 - Pre-test check: `:Wc3Preflight [--no-build] [--build=name]
   [--errors]` runs the build, `code_check`, `obj_check` (on map object
   files from directory or archive roots), `slk_lint` (project `.slk` files)

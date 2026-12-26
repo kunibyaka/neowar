@@ -16,6 +16,9 @@ M.defaults = {
   --- The full `wc3` CLI binary for build/test/settings/split, when it
   --- differs from `bin` (e.g. `bin` is a `wc3-server`).
   cli_bin = nil,
+  --- UjAPI folder (`UjAPI.dll`, `UjAPI.mpq`, `Modules/AngelScript.dll`):
+  --- overrides `$WC3_UJAPI`, `<plugin>/ujapi` and `~/.wc3/ujapi`.
+  ujapi = nil,
   --- Workspace roots sent to the server (`Init`). Nil: the current
   --- directory (re-sent on `:Wc3RootsChanged` / directory change).
   --- The server also loads the project of any file opened outside them.

@@ -133,6 +133,13 @@ Classic (1.26a) game folder:
   `wc3 tool doo_list`: name from the game's files, id, owner/position,
   detail preview; Enter opens the decoded `war3mapUnits.doo` /
   `war3map.doo` at that section),
+  `:Wc3Ujapi [project]` (UjAPI/AngelScript status: resolved UjAPI
+  folder and its `UjAPI.dll`/`UjAPI.mpq`/`Modules/AngelScript.dll`,
+  candidates `$WC3_UJAPI` / `<plugin>/ujapi` / `~/.wc3/ujapi` /
+  `config.ujapi`, project `script=as`, `[test] ujapi`, `[as] natives`,
+  `.as` files and warnings), `:Wc3UjapiInstall [folder]` (copies the
+  three UjAPI files to `~/.wc3/ujapi`); `:checkhealth`,
+  `:Wc3ProjectInfo` and `:Wc3Status` show UjAPI state,
   `:Wc3Preflight [--no-build] [--build=name] [--errors] [project]`
   (pre-test check: build, `code_check`, `obj_check` on map object data,
   `slk_lint` on project `.slk` files and `game_missing`; everything in

@@ -78,6 +78,22 @@ function M.check()
     vim.health.info('no wc3.bni above the cwd (files outside a project use defaults)')
   end
 
+  local uj = require('neowar.ujapi').inspect(manifest_path)
+  if uj.found then
+    vim.health.ok('UjAPI folder: ' .. uj.found .. ' (' .. tostring(uj.source) .. ')')
+    for _, f in ipairs(uj.files or {}) do
+      if f.present then
+        vim.health.ok('  ' .. f.name)
+      else
+        vim.health.warn('  ' .. f.name .. ' missing in ' .. uj.found)
+      end
+    end
+  else
+    vim.health.warn('no UjAPI folder found (needed for [test] ujapi=1 and AngelScript maps)',
+      { 'Put UjAPI.dll, UjAPI.mpq and Modules/AngelScript.dll in <plugin>/ujapi, ~/.wc3/ujapi or set config.ujapi / $WC3_UJAPI' })
+  end
+  for _, w in ipairs(uj.warnings or {}) do vim.health.warn(w) end
+
   if server.is_running() then
     vim.health.ok('wc3 server is running')
   else

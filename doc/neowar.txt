@@ -97,6 +97,8 @@ COMMANDS					*neowar-commands*
 :Wc3MapFiles [map]		List/open/act on a map's files (new/import/rename/delete)
 :Wc3Units [options] [query]	Placed units picker (war3mapUnits.doo sections)
 :Wc3Doodads [options] [query]	Placed doodads picker (war3map.doo sections)
+:Wc3Ujapi [project]		UjAPI/AngelScript status (folder, files, project config, warnings)
+:Wc3UjapiInstall [folder]	Copy UjAPI files into ~/.wc3/ujapi
 :Wc3Preflight [--no-build] [--build=name] [--errors] [project]  Pre-test check: build + code + objects + SLK + assets -> quickfix/report
 :Wc3MissingAssets [project]	Missing asset audit (game_missing; quickfix + picker)
 :Wc3AssetAudit [project]	Alias for :Wc3MissingAssets

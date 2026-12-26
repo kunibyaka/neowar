@@ -119,21 +119,8 @@ end
 --- `<plugin>/ujapi` (beside `bin/`, as the VS Code extension ships it),
 --- else `~/.wc3/ujapi` (`wc3 install`'s copy). `{WC3_UJAPI = dir}` or nil.
 function M.ujapi_env()
-  local dirs = {}
-  local function add(d)
-    if type(d) == 'string' and d ~= '' then dirs[#dirs + 1] = d end
-  end
-  add(vim.env.WC3_UJAPI)
-  local ok, server = pcall(require, 'neowar.server')
-  if ok and server.plugin_root then add(util.join(server.plugin_root(), 'ujapi')) end
-  if vim.env.HOME and vim.env.HOME ~= '' then
-    add(util.join(vim.env.HOME, '.wc3', 'ujapi'))
-  end
-  for _, d in ipairs(dirs) do
-    if vim.uv.fs_stat(util.join(d, 'UjAPI.dll')) then
-      return { WC3_UJAPI = d }
-    end
-  end
+  local ok, uj = pcall(require, 'neowar.ujapi')
+  if ok then return uj.env() end
   return nil
 end
 
