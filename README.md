@@ -62,9 +62,11 @@ Classic (1.26a) game folder:
   `:Wc3TestMapLast`, `:Wc3TestLog [errors|warnings|all] [path]` (the last
   Test Map log in a split with `wclog` highlighting, source locations in
   the quickfix list and `<CR>` to jump to the source line),
-  `:Wc3Diagnostics [errors|warnings|all]` (project-wide diagnostics
-  picker including unopened files: source preview, quickfix items, Enter
-  to jump, and a fix row to apply a quick fix),
+  `:Wc3Diagnostics [errors|warnings|all] [--all-projects]` (project-wide
+  diagnostics picker including unopened files: source preview, quickfix
+  items, Enter to jump, a scope row switching current project/all
+  projects, the `--all-projects` flag, a fix row for one quick fix and
+  `Apply all fixable fixes` editing the affected buffers unsaved),
   `:Wc3Help` (contextual cheatsheet for the current buffer: its keys,
   editor mappings and relevant `:Wc3*` commands),
   `:Wc3Wts [map-or-wts] [query]` (pick a `war3map.wts` string via

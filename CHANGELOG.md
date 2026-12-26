@@ -81,10 +81,11 @@
   opens the `.wts` at the picked string's `STRING` line. Its `Edit a
   string (wts_set)…` action loads the full text (`wts_get`) into a small
   editor buffer: `:w` saves through `wts_set`, `q` cancels.
-- `:Wc3Diagnostics [errors|warnings|all]` lists the server's diagnostics
-  for the current project (including unopened files), with a source
-  preview, quickfix entries and fix rows applying a diagnostic's quick
-  fix to its buffer.
+- `:Wc3Diagnostics [errors|warnings|all] [--all-projects]` lists the
+  server's diagnostics for the current project (or all projects) with a
+  picker row toggling the scope (also `--all-projects`), a source
+  preview, quickfix entries, fix rows and `Apply all fixable fixes`
+  editing the affected buffers unsaved (`:wa` saves).
 - Game logs and agent tools: `:Wc3TestMap` saves the full output to
   `.wc3/test-map.log` (build failures too); `:Wc3TestLog` opens it with
   `wclog` highlighting and quickfix source locations; `:Wc3JassState`

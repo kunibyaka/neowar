@@ -202,59 +202,177 @@ function M.qf_items(entries)
   return out
 end
 
---- `:Wc3Diagnostics [errors|warnings|all]`.
+--- Apply every fixable diagnostic in `entries`, grouping edits per
+--- file and editing buffers without saving (`:wa` saves). Returns
+--- `{fixes=, buffers=, failed=}`.
+function M.apply_all_fixes(entries)
+  local groups, order = {}, {}
+  local fixes = 0
+  for _, e in ipairs(entries or {}) do
+    if e.fix and type(e.fix.edits) == 'table' and #e.fix.edits > 0 then
+      fixes = fixes + 1
+      local key = e.open or e.path
+      if not groups[key] then
+        groups[key] = { edits = {} }
+        order[#order + 1] = key
+      end
+      for _, ed in ipairs(e.fix.edits) do
+        local r = ed.range or { 0, 0, 0, 0 }
+        groups[key].edits[#groups[key].edits + 1] = { r[1], r[2], r[3], r[4], ed.text or '' }
+      end
+    end
+  end
+  local function find_buffer(name)
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.api.nvim_buf_is_valid(b) and vim.api.nvim_buf_get_name(b) == name then
+        return b
+      end
+    end
+    local b = vim.fn.bufadd(name)
+    return b ~= -1 and b or nil
+  end
+  local buffers, failed = 0, 0
+  for _, key in ipairs(order) do
+    local buf = find_buffer(key)
+    if buf and not vim.api.nvim_buf_is_loaded(buf) then vim.fn.bufload(buf) end
+    if buf and vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_is_loaded(buf)
+      and not vim.b[buf].neowar_read_error then
+      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+      local new_lines = util.apply_range_edits(lines, groups[key].edits)
+      vim.bo[buf].modifiable = true
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, new_lines)
+      vim.bo[buf].modified = true
+      buffers = buffers + 1
+    else
+      failed = failed + 1
+    end
+  end
+  if fixes == 0 then
+    util.notify('WC3: no fixable diagnostics.', vim.log.levels.WARN)
+  elseif buffers == 0 then
+    util.error(('WC3: could not apply %d fix(es).'):format(fixes))
+  else
+    util.info(('WC3: applied %d fix(es) in %d buffer(s)%s; :wa saves')
+      :format(fixes, buffers, failed > 0 and (', ' .. failed .. ' failed') or ''))
+  end
+  return { fixes = fixes, buffers = buffers, failed = failed }
+end
+
+--- `:Wc3Diagnostics [errors|warnings|all] [--all-projects]`.
 function M.open(args)
   local filter = 'all'
+  local scope = nil
   if type(args) == 'string' then args = { args } end
   for _, a in ipairs(args or {}) do
     a = tostring(a):match('^%s*(.-)%s*$')
-    if a == 'errors' or a == 'warnings' or a == 'all' then filter = a end
+    if a == 'errors' or a == 'warnings' or a == 'all' then
+      filter = a
+    elseif a == '--all-projects' or a == 'all-projects' then
+      scope = 'all'
+    elseif a == '--project' or a == 'project' then
+      scope = 'project'
+    end
   end
   local manifest_path = project.manifest_of(nil)
-  local root = manifest_path and util.dirname(manifest_path) or nil
-  local entries = M.collect({ root = root, filter = filter })
-  local ecount, wcount = M.counts(entries)
-  if #entries == 0 then
-    local where = root and (' in ' .. root) or ''
-    return util.info(('WC3: no diagnostics%s%s.'):format(
-      where, filter ~= 'all' and (' (' .. filter .. ')') or ''))
-  end
-  vim.fn.setqflist({}, 'r', {
-    title = 'WC3 Diagnostics' .. (filter ~= 'all' and (' (' .. filter .. ')') or ''),
-    items = M.qf_items(entries),
-  })
-  util.info(('WC3: diagnostics%s: %d error(s), %d warning(s); quickfix filled (:copen)')
-    :format(root and (' in ' .. root) or '', ecount, wcount))
-  local items = {}
-  for _, e in ipairs(entries) do
-    items[#items + 1] = {
-      kind = 'diag',
-      entry = e,
-      label = label_of(e, root),
-      preview = M.preview(e, root),
-    }
-    if e.fix then
+  if not manifest_path then manifest_path = util.manifest_of(vim.uv.cwd()) or nil end
+  local project_root = manifest_path and util.dirname(manifest_path) or nil
+  if not project_root then scope = 'all' end
+
+  local function show(cur_scope)
+    local root = cur_scope == 'project' and project_root or nil
+    local entries = M.collect({ root = root, filter = filter })
+    local ecount, wcount = M.counts(entries)
+    local scope_text = cur_scope == 'project' and ('current project (' .. project_root .. ')') or 'all projects'
+    if #entries == 0 then
+      local extra = filter ~= 'all' and (' (' .. filter .. ')') or ''
+      util.info(('WC3: no diagnostics in %s%s.'):format(scope_text, extra))
+      if cur_scope == 'project' and project_root then
+        -- Still offer to look at all projects if there are any there.
+        local alln = #M.collect({ root = nil, filter = filter })
+        if alln > 0 then
+          util.info(('WC3: %d diagnostic(s) in other projects: :Wc3Diagnostics --all-projects'):format(alln))
+        end
+      end
+      return
+    end
+    vim.fn.setqflist({}, 'r', {
+      title = 'WC3 Diagnostics' .. (filter ~= 'all' and (' (' .. filter .. ')') or '')
+        .. (cur_scope == 'all' and ' (all projects)' or ''),
+      items = M.qf_items(entries),
+    })
+    util.info(('WC3: diagnostics (%s)%s: %d error(s), %d warning(s); quickfix filled (:copen)')
+      :format(scope_text, filter ~= 'all' and (' [' .. filter .. ']') or '', ecount, wcount))
+    local items = {}
+    if project_root then
       items[#items + 1] = {
-        kind = 'fix',
-        entry = e,
-        label = '    ↳ fix: ' .. tostring(e.fix.title or '(quick fix)') .. '  @ ' .. rel_path(e.path, root) .. ':' .. e.lnum,
-        preview = M.preview(e, root),
+        kind = 'scope',
+        label = cur_scope == 'project'
+          and ('Scope: current project — Enter: show all projects')
+          or 'Scope: all projects — Enter: current project only',
+        preview = {
+          'Diagnostic scope',
+          '',
+          'Current: ' .. scope_text,
+          '',
+          'Enter toggles between the current project and all projects the server knows.',
+        },
       }
     end
-  end
-  pick.select(items, {
-    prompt = ('WC3 diagnostics — %d error(s), %d warning(s)'):format(ecount, wcount),
-    format_item = function(it) return it.label end,
-    preview = function(it) return it.preview end,
-    preview_title = 'Diagnostic',
-  }, function(it)
-    if not it then return end
-    if it.kind == 'fix' then
-      M.apply_fix(it.entry)
-    else
-      M.open_entry(it.entry)
+    local fixable = 0
+    for _, e in ipairs(entries) do
+      if e.fix and type(e.fix.edits) == 'table' and #e.fix.edits > 0 then
+        fixable = fixable + 1
+      end
     end
-  end)
+    if fixable > 0 then
+      items[#items + 1] = {
+        kind = 'fixall',
+        label = ('Apply all fixable fixes (%d)'):format(fixable),
+        preview = {
+          ('Apply %d quick fix(es)'):format(fixable),
+          '',
+          'Edits the affected buffers (unsaved; :wa writes them).',
+        },
+      }
+    end
+    local label_root = project_root
+    for _, e in ipairs(entries) do
+      items[#items + 1] = {
+        kind = 'diag',
+        entry = e,
+        label = label_of(e, label_root),
+        preview = M.preview(e, label_root),
+      }
+      if e.fix then
+        items[#items + 1] = {
+          kind = 'fix',
+          entry = e,
+          label = '    ↳ fix: ' .. tostring(e.fix.title or '(quick fix)') .. '  @ '
+            .. rel_path(e.path, label_root) .. ':' .. e.lnum,
+          preview = M.preview(e, label_root),
+        }
+      end
+    end
+    pick.select(items, {
+      prompt = ('WC3 diagnostics — %s — %d error(s), %d warning(s)'):format(scope_text, ecount, wcount),
+      format_item = function(it) return it.label end,
+      preview = function(it) return it.preview end,
+      preview_title = 'Diagnostic',
+    }, function(it)
+      if not it then return end
+      if it.kind == 'scope' then
+        show(cur_scope == 'project' and 'all' or 'project')
+      elseif it.kind == 'fixall' then
+        M.apply_all_fixes(entries)
+      elseif it.kind == 'fix' then
+        M.apply_fix(it.entry)
+      else
+        M.open_entry(it.entry)
+      end
+    end)
+  end
+
+  show(scope or (project_root and 'project' or 'all'))
 end
 
 return M

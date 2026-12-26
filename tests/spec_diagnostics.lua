@@ -13,7 +13,7 @@ end
 local bin = assert(os.getenv('NEOWAR_TEST_BIN'), 'NEOWAR_TEST_BIN not set')
 local notifications = {}
 local select_log = {}
-local select_want = nil
+local select_queue = {}
 vim.notify = function(msg) notifications[#notifications + 1] = tostring(msg) end
 vim.ui.select = function(items, opts, cb)
   select_log[#select_log + 1] = { items = items, opts = opts }
@@ -22,10 +22,11 @@ vim.ui.select = function(items, opts, cb)
     if type(it) == 'table' then return tostring(it.label or '') end
     return tostring(it)
   end
-  if select_want == nil then return cb(nil) end
+  local want = table.remove(select_queue, 1)
+  if want == nil or want == false then return cb(nil) end
   for _, it in ipairs(items) do
     local s = label(it)
-    if s == select_want or s:find(select_want, 1, true) then return cb(it) end
+    if s == want or s:find(want, 1, true) then return cb(it) end
   end
   cb(nil)
 end
@@ -116,21 +117,21 @@ check(#qf == 2 and qf[1].type == 'E' and qf[2].type == 'W'
 
 -- :Wc3Diagnostics errors: quickfix filled, picker lists and Enter jumps.
 notifications, select_log = {}, {}
-select_want = 'unknown thing'
+select_queue = { 'unknown thing' }
 diagnostics.open({ 'errors' })
 local qfl = vim.fn.getqflist()
 check(#qfl == 1 and qfl[1].type == 'E' and qfl[1].lnum == 3,
   'open errors: quickfix has the one error')
 check(notified('1 error(s), 0 warning(s)'), 'open errors: notification has counts')
 local items = select_log[#select_log] and select_log[#select_log].items or {}
-check(#items == 2, 'open errors: picker has the diagnostic and its fix row (got ' .. #items .. ')')
+check(#items == 4, 'open errors: picker has scope, fix-all, diagnostic and fix rows (got ' .. #items .. ')')
 check(vim.api.nvim_buf_get_name(0) == a_path
   and vim.api.nvim_win_get_cursor(0)[1] == 3,
   'open errors: Enter opens the diagnostic location')
 
 -- Selecting the fix row applies its edit to the buffer.
 select_log = {}
-select_want = 'fix: Use Bar'
+select_queue = { 'fix: Use Bar' }
 diagnostics.open({})
 local buf = vim.api.nvim_buf_get_name(0)
 check(buf == a_path, 'fix: opens the fixed file')
@@ -138,6 +139,66 @@ local line3 = vim.api.nvim_buf_get_lines(vim.api.nvim_get_current_buf(), 2, 3, f
 check(line3 == 'call Bar()', 'fix: edit applied (got ' .. vim.inspect(line3) .. ')')
 check(vim.bo[vim.api.nvim_get_current_buf()].modified == true,
   'fix: buffer left modified to save')
+
+-- Scope switch: current project vs all projects.
+notifications, select_log = {}, {}
+local function log_labels(entry)
+  local out = {}
+  for _, it in ipairs(entry and entry.items or {}) do
+    local s = entry.opts.format_item and entry.opts.format_item(it) or it.label or it
+    out[#out + 1] = tostring(s)
+  end
+  return table.concat(out, '\n')
+end
+select_queue = { 'Scope: current project', false }
+diagnostics.open({})
+local first_txt = log_labels(select_log[1])
+check(first_txt:find('Scope: current project', 1, true) ~= nil
+  and first_txt:find('unknown thing', 1, true) ~= nil
+  and first_txt:find('outside the project', 1, true) == nil,
+  'scope: current project is the default (outside excluded)')
+local last_txt = log_labels(select_log[#select_log])
+check(last_txt:find('Scope: all projects', 1, true) ~= nil
+  and last_txt:find('outside the project', 1, true) ~= nil,
+  'scope: toggling shows all projects diagnostics')
+check(#vim.fn.getqflist() == 3, 'scope: all projects fills quickfix with 3 entries')
+notifications, select_log = {}, {}
+select_queue = { false }
+diagnostics.open({ '--all-projects', 'errors' })
+check(notified('2 error(s), 0 warning(s)'), 'scope: --all-projects errors count')
+check(#vim.fn.getqflist() == 2, 'scope: --all-projects errors quickfix has 2')
+
+-- Apply all fixable fixes across files in hidden buffers.
+local b_path = dir .. '/src/b.j'
+util.write_file(b_path, 'line1\ncall Baz()\nline3\n')
+util.write_file(a_path, 'line1\nline2\ncall Foo()\nline4\nline5\n')
+local old_abuf = vim.fn.bufnr(a_path)
+if old_abuf ~= -1 then pcall(vim.api.nvim_buf_delete, old_abuf, { force = true }) end
+vim.cmd.edit(vim.fn.fnameescape(a_path))
+server.state.diagnostics = {
+  [a_path] = {
+    { severity = 0, range = { 2, 0, 2, 10 }, message = 'fix a', rule = 'r1',
+      fix = { title = 'Fix A', edits = { { range = { 2, 0, 2, 10 }, text = 'call Bar()' } } } },
+  },
+  [b_path] = {
+    { severity = 0, range = { 1, 0, 1, 10 }, message = 'fix b', rule = 'r2',
+      fix = { title = 'Fix B', edits = { { range = { 1, 0, 1, 10 }, text = 'call Qux()' } } } },
+  },
+}
+notifications, select_log, select_queue = {}, {}, { 'Apply all fixable fixes' }
+diagnostics.open({})
+check(notified('applied 2 fix(es) in 2 buffer(s)'), 'fix all: reports applied fixes')
+local abuf = vim.fn.bufnr(a_path)
+local bbuf = vim.fn.bufnr(b_path)
+check(abuf ~= -1 and bbuf ~= -1, 'fix all: both file buffers exist')
+if abuf ~= -1 and bbuf ~= -1 then
+  check(vim.api.nvim_buf_get_lines(abuf, 2, 3, false)[1] == 'call Bar()',
+    'fix all: first file edited')
+  check(vim.api.nvim_buf_get_lines(bbuf, 1, 2, false)[1] == 'call Qux()',
+    'fix all: second file edited in a hidden buffer')
+  check(vim.bo[abuf].modified and vim.bo[bbuf].modified,
+    'fix all: both buffers left modified')
+end
 
 -- No diagnostics: a quiet info, no picker.
 notifications, select_log = {}, {}
