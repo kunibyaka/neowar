@@ -337,9 +337,18 @@ function M.terminal_window(cmd, opts)
         if w ~= -1 then
           pcall(vim.api.nvim_set_current_win, w)
         end
+        local n = vim.api.nvim_buf_line_count(buf)
+        if n > 0 then
+          pcall(vim.api.nvim_win_set_cursor, win, { n, 0 })
+        end
       end)
     end,
   })
+  -- Terminal-Job mode: follow output as it comes in (otherwise the
+  -- cursor sits on the first line and the log runs off below).
+  if opts.insert ~= false then
+    pcall(vim.cmd, 'startinsert')
+  end
   return rec
 end
 
