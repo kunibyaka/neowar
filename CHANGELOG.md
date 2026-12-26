@@ -95,6 +95,9 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- Asset audit: `:Wc3MissingAssets` (alias `:Wc3AssetAudit`) runs
+  `game_missing`, puts missing models/textures/sounds into quickfix and
+  a picker (Enter copies the missing path).
 - Image/icon tools: `:Wc3ImageEdit` (interactive trim/square/pow2/
   rotate/flip/resize/crop builder over `image_edit`), `:Wc3IconSets`
   (sets, parameters, variants, issues; copies the set name) and

@@ -2793,6 +2793,10 @@ end
 function M.units(args) return require('neowar.placement').units(args) end
 function M.doodads(args) return require('neowar.placement').doodads(args) end
 
+-- Asset audit (delegate; audit.lua).
+function M.missing_assets(args) return require('neowar.audit').missing_assets(args) end
+function M.asset_audit(args) return require('neowar.audit').missing_assets(args) end
+
 -- Map images and derived files (delegate; mapimages.lua).
 function M.map_image(args) return require('neowar.mapimages').map_image(args) end
 function M.map_derive(args) return require('neowar.mapimages').map_derive(args) end

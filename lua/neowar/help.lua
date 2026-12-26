@@ -98,6 +98,7 @@ local MAP_CMDS = {
   'Wc3MapImportFile', 'Wc3Units', 'Wc3Doodads', 'Wc3Regions',
   'Wc3Cameras', 'Wc3Sounds', 'Wc3Imports', 'Wc3MinimapIcons',
   'Wc3MapImage', 'Wc3MapDerive', 'Wc3IconSets', 'Wc3IconPreview',
+  'Wc3MissingAssets', 'Wc3AssetAudit',
   'Wc3ImageEdit', 'Wc3ImageConvert', 'Wc3ImageInfo', 'Wc3PreviewImage',
   'Wc3ImageGridCut', 'Wc3Grep',
 }

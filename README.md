@@ -133,6 +133,10 @@ Classic (1.26a) game folder:
   `wc3 tool doo_list`: name from the game's files, id, owner/position,
   detail preview; Enter opens the decoded `war3mapUnits.doo` /
   `war3map.doo` at that section),
+  `:Wc3MissingAssets` / `:Wc3AssetAudit` (missing asset audit via
+  `game_missing`: paths the map's objects, sounds and script name that
+  neither the map nor the game have; quickfix entries and a picker
+  where Enter copies the missing path),
   `:Wc3ImageEdit [file] [--to=out] [--quality=N]` (interactive
   `image_edit` builder: trim, square, power of two, rotate 90/180/270,
   flip, resize, crop, undo/clear, save),
