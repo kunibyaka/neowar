@@ -89,6 +89,17 @@ vim.cmd.edit(vim.fn.fnameescape(scenario))
 check(vim.bo.filetype == 'wc3-scenario', '.scenario is wc3-scenario')
 check(vim.bo.commentstring == '// %s', '.scenario has a commentstring')
 
+-- :Wc3NewScenario creates a template and never overwrites an existing file.
+local created_sc = dir .. '/created.scenario'
+agent.new_scenario(created_sc)
+local created_text = util.read_file(created_sc) or ''
+check(created_text:find('shot start', 1, true) ~= nil and vim.bo.filetype == 'wc3-scenario',
+  'new_scenario: writes a .scenario template and opens it')
+util.write_file(created_sc, '// keep me\n')
+agent.new_scenario(created_sc)
+check(util.read_file(created_sc) == '// keep me\n', 'new_scenario: does not overwrite')
+vim.cmd.edit(vim.fn.fnameescape(dir .. '/src/main.j'))
+
 -- :Wc3JassState: build then jass_state, JSON in a split buffer.
 calls, responses, notifications = {}, {}, {}
 respond(0, '{"out":"' .. dir .. '/build/map.w3x","script":"war3map.j","errors":[]}')
@@ -264,6 +275,23 @@ check(chosen_image and saw_log and saw_state and saw_summary,
 check(#opened_uris == 1 and opened_uris[1]:find('start.png', 1, true) ~= nil,
   'game_play: choosing a shot opens it externally')
 select_queue = {}
+
+-- :Wc3GamePlayLast replays the last scenario.
+calls, responses, notifications = {}, {}, {}
+vim.ui.select = function(items, opts, cb) cb(nil) end
+respond(0, vim.json.encode({
+  played = dir .. '/build/map.w3x',
+  shots = {},
+  log = play_into .. '/game.log',
+  state = play_into .. '/state.json',
+  problems = {},
+}))
+agent.game_play_last()
+local lp = input_of(calls[1])
+check(calls[1] and calls[1].args[2] == 'game_play' and lp
+  and lp.steps:find('5s state', 1, true) ~= nil,
+  'game_play_last: replays the last scenario')
+check(agent.last_scenario() == scenario, 'game_play_last: remembers the scenario path')
 
 -- :Wc3TakeCodeOut: plan, toggle an off trigger, extract; sources=src added.
 vim.ui.select = function(items, opts, cb)

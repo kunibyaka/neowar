@@ -539,6 +539,76 @@ local function show_result(scenario, result, into)
   end)
 end
 
+local function last_scenario_file()
+  return util.join(vim.fn.stdpath('state'), 'neowar', 'last-scenario.txt')
+end
+
+local function record_last_scenario(path)
+  util.write_file(last_scenario_file(), path .. '\n')
+end
+
+function M.last_scenario()
+  local p = util.read_file(last_scenario_file())
+  if not p then return nil end
+  p = trim(p)
+  return p ~= '' and p or nil
+end
+
+local SCENARIO_TEMPLATE = table.concat({
+  '// A scenario: the map built and played out of sight, its pictures shown after.',
+  '// A step a line, its time from the map\'s first picture: 3s shot start',
+  '// click x y, rclick, dclick, drag x0 y0 x1 y1, wheel x y n,',
+  '// key F10, chord Ctrl 1, type text, state',
+  '',
+  '3s shot start',
+  '4s click 0.5 0.45',
+  '5s shot clicked',
+  '',
+}, '\n')
+
+--- `:Wc3NewScenario [file]`: create (or open) a `.scenario` template.
+function M.new_scenario(arg)
+  local path
+  if arg ~= nil and trim(tostring(arg)) ~= '' then
+    path = trim(tostring(arg))
+  else
+    local m = project.manifest_of(nil) or util.manifest_of(vim.uv.cwd())
+    local root = m and util.dirname(m) or vim.uv.cwd()
+    local default = util.join(root, 'test.scenario')
+    return vim.ui.input({
+      prompt = 'New scenario file: ', default = default, completion = 'file',
+    }, function(v)
+      if v ~= nil and trim(v) ~= '' then M.new_scenario(trim(v)) end
+    end)
+  end
+  path = vim.fn.expand(path)
+  if path:sub(1, 1) ~= '/' and not path:match('^%a:') then
+    path = util.join(vim.uv.cwd(), path)
+  end
+  path = vim.fs.normalize(path)
+  if not vim.uv.fs_stat(path) then
+    local ok, err = util.write_file(path, SCENARIO_TEMPLATE)
+    if not ok then return util.error('WC3: new scenario: ' .. tostring(err)) end
+    util.info('WC3: new scenario ' .. path)
+  else
+    util.info('WC3: scenario exists: ' .. path)
+  end
+  vim.cmd.edit(vim.fn.fnameescape(path))
+  return path
+end
+
+--- `:Wc3GamePlayLast`: play the scenario last started by `:Wc3GamePlay`.
+function M.game_play_last()
+  local p = M.last_scenario()
+  if not p then
+    return util.notify('WC3: no last scenario yet: play one with :Wc3GamePlay first.', vim.log.levels.WARN)
+  end
+  if not vim.uv.fs_stat(p) then
+    return util.error('WC3: game_play: last scenario not found: ' .. p)
+  end
+  return M.game_play(p)
+end
+
 --- `:Wc3GamePlay [scenario]`: save the project's files, build its map
 --- and run `wc3 tool game_play` with the scenario's steps; write
 --- `.wc3/play/result.md` and offer the result's shots, state and log.
@@ -561,6 +631,8 @@ function M.game_play(arg)
     if not vim.uv.fs_stat(path) then
       return util.error('WC3: game_play: no scenario file ' .. path)
     end
+    path = vim.fs.normalize(path)
+    record_last_scenario(path)
     local manifest_path = project.manifest_of(path)
     if not manifest_path then
       return util.error('WC3: game_play: the scenario is in no project (wc3.bni).')

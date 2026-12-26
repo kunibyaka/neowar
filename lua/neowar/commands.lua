@@ -532,6 +532,16 @@ function M.game_play(arg)
   return require('neowar.agent').game_play(arg)
 end
 
+--- `:Wc3GamePlayLast`: replay the last scenario.
+function M.game_play_last()
+  return require('neowar.agent').game_play_last()
+end
+
+--- `:Wc3NewScenario [file]`: create a `.scenario` template.
+function M.new_scenario(arg)
+  return require('neowar.agent').new_scenario(arg)
+end
+
 --- `:Wc3TakeCodeOut [map]`: take a map's custom script and custom-text
 --- triggers into the project's code (`wct_extract`).
 function M.take_code_out(arg)

@@ -97,6 +97,8 @@ Classic (1.26a) game folder:
   `:Wc3GamePlay [file]` (play a `.scenario` in the game out of sight via
   `wc3 tool game_play`: writes `.wc3/play/result.md` and offers shots,
   state and log; `.scenario` has its own syntax/filetype),
+  `:Wc3GamePlayLast` (replay the last scenario),
+  `:Wc3NewScenario [file]` (create a `.scenario` template or open it),
   `:Wc3ProjectInfo` (read-only project/Test Map state),
   `:Wc3ProjectSettings` (interactive editor over `wc3 settings` and
   `wc3 tool project_write`: edit game, roots, sources, builds, script,

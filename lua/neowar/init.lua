@@ -69,6 +69,10 @@ local function register_commands()
     { nargs = '*', complete = 'file', desc = "neowar: compare VM script state with a game-recorded state.json" })
   cmd('Wc3GamePlay', function(a) commands.game_play(a.args ~= '' and a.args or nil) end,
     { nargs = '?', complete = 'file', desc = 'neowar: play a .scenario in the game out of sight (wc3 tool game_play)' })
+  cmd('Wc3GamePlayLast', function() commands.game_play_last() end,
+    { desc = 'neowar: replay the last scenario' })
+  cmd('Wc3NewScenario', function(a) commands.new_scenario(first_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: create a .scenario template (or open it)' })
   cmd('Wc3TakeCodeOut', function(a) commands.take_code_out(first_arg(a)) end,
     { nargs = '?', complete = 'file', desc = "neowar: take a map's trigger code into the project's files" })
   cmd('Wc3TriggerSearch', function(a) commands.trigger_search(a.args ~= '' and a.args or nil) end,

@@ -61,6 +61,8 @@ COMMANDS					*neowar-commands*
 :Wc3JassStateDiff [previous] [options]	Compare current VM state with the previous build
 :Wc3JassStateCompare [state.json] [options]  Compare VM state with game-recorded state.json
 :Wc3GamePlay [file]		Play a .scenario out of sight (game_play)
+:Wc3GamePlayLast		Replay the last scenario
+:Wc3NewScenario [file]		Create a .scenario template (or open an existing one)
 :Wc3ProjectInfo			Project/Test Map state float
 :Wc3ProjectSettings [project]	Interactive settings editor (wc3.bni / wc3.local.bni; builds, test build, completion, warnings)
 :Wc3OpenProject			Open the project's wc3.bni
