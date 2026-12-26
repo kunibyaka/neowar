@@ -467,6 +467,11 @@ function M.wts(args)
   return require('neowar.wts').open(args)
 end
 
+--- `:Wc3Grep [query]`: case-insensitive literal search in project files.
+function M.grep(query)
+  return require('neowar.grep').open(query)
+end
+
 --- `:Wc3JassState [seconds]`: run the map's script without the game.
 function M.jass_state(arg)
   return require('neowar.agent').jass_state(arg)

@@ -53,6 +53,8 @@ local function register_commands()
     end, desc = 'neowar: project diagnostics picker + quickfix (errors|warnings|all)' })
   cmd('Wc3Wts', function(a) commands.wts(a.fargs) end,
     { nargs = '*', complete = 'file', desc = 'neowar: pick a war3map.wts string (path/map, query)' })
+  cmd('Wc3Grep', function(a) commands.grep(a.args ~= '' and a.args or nil) end,
+    { nargs = '*', desc = 'neowar: search project text files (code, .trg, .wts, ...)' })
   cmd('Wc3JassState', function(a) commands.jass_state(first_arg(a)) end,
     { nargs = '?', desc = "neowar: run the map's script without the game (wc3 tool jass_state)" })
   cmd('Wc3GamePlay', function(a) commands.game_play(a.args ~= '' and a.args or nil) end,
