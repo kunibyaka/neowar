@@ -2177,6 +2177,29 @@ function M.map_to_folder(arg)
   end
 end
 
+local function map_fs(op, path, to, flags, data, cb)
+  local ok, reason = server.ensure()
+  if not ok then return cb(nil, reason or 'cannot start wc3 server') end
+  server.fs(op, path, to or '', flags or 0, data or '', function(ans, err)
+    vim.schedule(function() cb(ans, err) end)
+  end)
+end
+
+local function fs_reason(ans, err)
+  if err then return tostring(err) end
+  if ans and ans.error and ans.error ~= 0 then
+    return tostring(ans.error_message ~= '' and ans.error_message or ('fs error ' .. tostring(ans.error)))
+  end
+  return nil
+end
+
+local function map_inner(map, p)
+  p = p:gsub('^%s+', ''):gsub('%s+$', '')
+  if p:sub(1, #map + 1) == map .. '/' then return p end
+  if p:sub(1, 1) == '/' or p:match('^%a:[/\\]') then return p end
+  return map .. '/' .. p:gsub('^/+', '')
+end
+
 function M.map_files(arg)
   local map = map_arg(arg)
   if not map then
@@ -2196,18 +2219,129 @@ function M.map_files(arg)
     end
   end
   walk(map)
-  if #found == 0 then return util.notify('WC3: no files listed in ' .. map) end
   table.sort(found)
-  pick.select(found, {
-    prompt = util.basename(map) .. ' — open:',
+  local NEW, IMPORT, RENAME, DELETE = 'New file…', 'Import file…', 'Rename file…', 'Delete file…'
+  local items = { NEW, IMPORT, RENAME, DELETE }
+  for _, f in ipairs(found) do items[#items + 1] = f end
+  local action_desc = {
+    [NEW] = 'Create a new file inside the map (then open it).',
+    [IMPORT] = 'Copy a local file into the map (then open it).',
+    [RENAME] = 'Pick a map file and rename it inside the map.',
+    [DELETE] = 'Pick a map file and delete it from the map.',
+  }
+  local function fail(prefix, ans, err)
+    util.error('WC3: ' .. prefix .. ': ' .. tostring(fs_reason(ans, err)))
+  end
+  local function reopen()
+    return M.map_files({ path = map })
+  end
+  local function pick_existing(prompt, cb)
+    if #found == 0 then return util.notify('WC3: no files in ' .. map, vim.log.levels.WARN) end
+    pick.select(found, {
+      prompt = prompt,
+      preview = function(p)
+        return { 'in ' .. map, 'file: ' .. p }
+      end,
+      preview_title = 'Map file',
+    }, function(p)
+      if p then cb(p) end
+    end)
+  end
+  local function do_new()
+    vim.ui.input({ prompt = 'New map file path: ', default = map .. '/newfile' }, function(p)
+      if not p or p == '' then return end
+      local dest = map_inner(map, p)
+      -- (A zero-byte member doesn't read back through storm-rs's mapfs:
+      -- start new text files with one newline.)
+      map_fs(protocol.FS_OP.WRITE, dest, '', protocol.FS_FLAG.CREATE, '\n', function(ans, err)
+        local why = fs_reason(ans, err)
+        if why then return fail('cannot create ' .. dest, ans, err) end
+        util.info('WC3: created ' .. dest)
+        vim.cmd.edit('wc3map://' .. dest)
+      end)
+    end)
+  end
+  local function do_import()
+    vim.ui.input({ prompt = 'Local file to import: ', completion = 'file' }, function(src)
+      if not src or src == '' then return end
+      src = vim.fn.expand(src)
+      local data = util.read_file(src)
+      if data == nil then return util.error('WC3: cannot read ' .. src) end
+      vim.ui.input({ prompt = 'Import into map as: ', default = map .. '/' .. util.basename(src) },
+        function(dest)
+          if not dest or dest == '' then return end
+          dest = map_inner(map, dest)
+          local flags = protocol.FS_FLAG.CREATE + protocol.FS_FLAG.OVERWRITE
+          map_fs(protocol.FS_OP.WRITE, dest, '', flags, data, function(ans, err)
+            local why = fs_reason(ans, err)
+            if why then return fail('cannot import ' .. dest, ans, err) end
+            util.info('WC3: imported ' .. util.basename(src) .. ' -> ' .. dest)
+            vim.cmd.edit('wc3map://' .. dest)
+          end)
+        end)
+    end)
+  end
+  local function do_rename()
+    pick_existing('Rename which map file?', function(from)
+      vim.ui.input({ prompt = 'Rename map file to: ', default = from }, function(to)
+        if not to or to == '' or to == from then return end
+        to = map_inner(map, to)
+        map_fs(protocol.FS_OP.RENAME, from, to, protocol.FS_FLAG.OVERWRITE, '', function(ans, err)
+          local why = fs_reason(ans, err)
+          if why then return fail('cannot rename ' .. from, ans, err) end
+          local old_name = 'wc3map://' .. from
+          local old_buf = vim.fn.bufnr(old_name)
+          if old_buf ~= -1 and vim.api.nvim_buf_is_valid(old_buf) then
+            if vim.api.nvim_get_current_buf() == old_buf then
+              vim.cmd.edit('wc3map://' .. to)
+              pcall(vim.cmd.bwipeout, old_buf)
+            elseif not vim.bo[old_buf].modified then
+              pcall(vim.api.nvim_buf_delete, old_buf, { force = true })
+            end
+          end
+          util.info('WC3: renamed ' .. from .. ' -> ' .. to)
+          reopen()
+        end)
+      end)
+    end)
+  end
+  local function do_delete()
+    pick_existing('Delete which map file?', function(target)
+      pick.select({ 'Delete', 'Cancel' }, { prompt = 'Delete map file ' .. target .. '?' }, function(choice)
+        if choice ~= 'Delete' then return end
+        map_fs(protocol.FS_OP.DELETE, target, '', 0, '', function(ans, err)
+          local why = fs_reason(ans, err)
+          if why then return fail('cannot delete ' .. target, ans, err) end
+          local buf = vim.fn.bufnr('wc3map://' .. target)
+          if buf ~= -1 and vim.api.nvim_buf_is_valid(buf) then
+            if vim.api.nvim_get_current_buf() == buf then
+              pcall(vim.cmd.bwipeout)
+            elseif not vim.bo[buf].modified then
+              pcall(vim.api.nvim_buf_delete, buf, { force = true })
+            end
+          end
+          util.info('WC3: deleted ' .. target)
+          reopen()
+        end)
+      end)
+    end)
+  end
+  pick.select(items, {
+    prompt = util.basename(map) .. ' — open or act:',
     preview = function(picked)
-      return { 'in ' .. map, 'file: ' .. picked }
+      if action_desc[picked] then
+        return { picked, '', action_desc[picked], 'in ' .. map }
+      end
+      return { 'in ' .. map, 'file: ' .. picked, '', 'Enter: open in a wc3map:// buffer' }
     end,
     preview_title = 'Map file',
   }, function(picked)
-    if picked then
-      vim.cmd.edit('wc3map://' .. picked)
-    end
+    if not picked then return end
+    if picked == NEW then return do_new() end
+    if picked == IMPORT then return do_import() end
+    if picked == RENAME then return do_rename() end
+    if picked == DELETE then return do_delete() end
+    vim.cmd.edit('wc3map://' .. picked)
   end)
   return map
 end
