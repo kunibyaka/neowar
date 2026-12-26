@@ -31,6 +31,7 @@ local protocol = require('neowar.protocol')
 local manifest = require('neowar.manifest')
 
 local pick = require('neowar.pick')
+local choices = require('neowar.choices')
 
 local M = {}
 
@@ -383,20 +384,7 @@ end
 local function pick_from_catalog(st, kind, title, cb)
   catalog_query(st, kind, function(items)
     if not items then return util.error('WC3: the language server did not answer.') end
-    local choices = {}
-    for _, item in ipairs(items) do
-      local name, ttl, cat, hint, show = item[1], item[2], item[3], item[4], item[5]
-      local label = ttl or name
-      if show and cat and cat ~= '' then label = cat .. ' - ' .. label end
-      if hint and hint ~= '' then label = label .. '  — ' .. hint end
-      choices[#choices + 1] = { label = label, name = name }
-    end
-    pick.select(choices, {
-      prompt = title .. ':',
-      format_item = function(it) return it.label end,
-    }, function(picked)
-      if picked then cb(picked.name) end
-    end)
+    choices.pick_catalog(items, title .. ':', cb)
   end)
 end
 
@@ -722,83 +710,13 @@ local function set_param_flow(st, row, path)
     if not ok or type(c) ~= 'table' or c.error then
       return util.notify('WC3: ' .. ((c and c.error) or 'no choices'), vim.log.levels.WARN)
     end
-    local options = {}
     local function set_param(kind, value)
       run_op(st, OP.SET_PARAM, node.line, path .. '\n' .. kind .. '\n' .. value, {}, nil)
     end
-    if c.presets and #c.presets > 0 then
-      options[#options + 1] = {
-        label = 'Preset', run = function()
-          local items = {}
-          for _, p in ipairs(c.presets) do items[#items + 1] = { label = p[2], value = p[1] } end
-          pick.select(items, { prompt = 'Preset:', format_item = function(it) return it.label end }, function(picked)
-            if picked then set_param('preset', picked.value) end
-          end)
-        end,
-      }
-    end
-    if c.variables and #c.variables > 0 then
-      options[#options + 1] = {
-        label = 'Variable', run = function()
-          local items = {}
-          for _, v in ipairs(c.variables) do
-            local label = v[1] .. (v[3] and '[]' or '') .. ' : ' .. (v[2] or '') .. (v[4] and v[4] ~= '' and (' (' .. v[4] .. ')') or '')
-            items[#items + 1] = { label = label, value = v[1], is_array = v[3] }
-          end
-          pick.select(items, { prompt = 'Variable:', format_item = function(it) return it.label end }, function(picked)
-            if picked then set_param(picked.is_array and 'array' or 'variable', picked.value) end
-          end)
-        end,
-      }
-    end
-    if c.calls and #c.calls > 0 then
-      options[#options + 1] = {
-        label = 'Function', run = function()
-          local items = {}
-          for _, call in ipairs(c.calls) do
-            local label = call[3] and call[3] ~= '' and (call[3] .. ' - ' .. call[2]) or call[2]
-            items[#items + 1] = { label = label, value = call[1] }
-          end
-          pick.select(items, { prompt = 'Function:', format_item = function(it) return it.label end }, function(picked)
-            if picked then set_param('call', picked.value) end
-          end)
-        end,
-      }
-    end
-    if c.value and c.objects and #c.objects > 0 then
-      options[#options + 1] = {
-        label = 'Value (object)', run = function()
-          local items = {}
-          for _, o in ipairs(c.objects) do
-            items[#items + 1] = { label = o[2] .. ' [' .. o[1] .. ']', value = o[1] }
-          end
-          items[#items + 1] = { label = '(type an id)', value = nil }
-          pick.select(items, { prompt = 'Object by name:', format_item = function(it) return it.label end }, function(picked)
-            if not picked then return end
-            if picked.value == nil then
-              return input_or_cancel({ prompt = 'Object id: ' }, function(v) set_param('value', v) end)
-            end
-            set_param('value', picked.value)
-          end)
-        end,
-      }
-    elseif c.value then
-      options[#options + 1] = {
-        label = 'Value', run = function()
-          local default = (c.current and c.current.kind == 'value') and c.current.value or ''
-          input_or_cancel({ prompt = 'Value: ', default = default }, function(v) set_param('value', v) end)
-        end,
-      }
-    end
-    if #options == 0 then
-      return util.notify(('WC3: nothing of type %s to pick: open the text to write it.'):format(c.type_name or c.type or '?'), vim.log.levels.WARN)
-    end
-    pick.select(vim.tbl_map(function(o) return o.label end, options),
-      { prompt = ('Parameter (%s):'):format(c.type_name or c.type or '?') }, function(picked)
-      for _, o in ipairs(options) do
-        if o.label == picked then o.run() end
-      end
-    end)
+    choices.pick_parameter(c, set_param, {
+      nothing = ('WC3: nothing of type %s to pick: open the text to write it.')
+        :format(c.type_name or c.type or '?'),
+    })
   end)
 end
 
@@ -816,6 +734,17 @@ local function show_places(st, places)
     pick.select(items, {
       prompt = ('Places to fix (%d):'):format(#places),
       format_item = function(it) return it.label .. (it.desc ~= '' and (' — ' .. it.desc) or '') end,
+      preview = function(it)
+        local p = it.place or {}
+        return {
+          it.label,
+          it.desc ~= '' and it.desc or '(no description)',
+          '',
+          'file: ' .. tostring(p[1] and p[1] ~= '' and p[1] or st.src_path),
+          'line: ' .. tostring(p[2] or '?'),
+        }
+      end,
+      preview_title = 'Place',
     }, function(picked)
       if not picked then return end
       picked.label = '✓ ' .. picked.label
@@ -854,11 +783,21 @@ local function variable_arg_flow(st, existing, cb)
   local function ask_type(name)
     catalog_query(st, 3, function(items)
       if not items then return util.error('WC3: the language server did not answer.') end
-      local choices = {}
+      local types = {}
       for _, t in ipairs(items) do
-        choices[#choices + 1] = { label = t[2] or t[1], value = t[1] }
+        types[#types + 1] = { label = t[2] or t[1], value = t[1], raw = t }
       end
-      pick.select(choices, { prompt = 'Type:', format_item = function(it) return it.label end }, function(picked)
+      pick.select(types, {
+        prompt = 'Type:',
+        format_item = function(it) return it.label end,
+        preview = function(it)
+          local t = it.raw or {}
+          local lines = { tostring(it.label), 'type: ' .. tostring(it.value) }
+          if t[3] and t[3] ~= '' then lines[#lines + 1] = 'category: ' .. tostring(t[3]) end
+          return lines
+        end,
+        preview_title = 'Type',
+      }, function(picked)
         if picked then ask_scope(name, picked.value) end
       end)
     end)

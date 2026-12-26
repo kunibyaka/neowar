@@ -403,23 +403,96 @@ check(calls[2] and calls[2].args[1] == 'game' and calls[2].args[2] == g1,
 os.remove(vim.fn.stdpath('state') .. '/neowar/games.json')
 
 -- New project from an AngelScript map: `wc3 angelscript` names its
--- script, so wc3.bni gets script=as and [test] ujapi=1 (and out=map.w3x).
+-- script, so wc3.bni gets script=as and [test] ujapi=1 (and out=build/map.w3x).
 local asdir = fixture .. '/asproj'
 vim.fn.mkdir(asdir, 'p')
 local asmap = asdir .. '/source.w3x'
 util.write_file(asmap, 'fake map bytes')
 calls, responses = {}, {}
 respond(0, '"war3map.as"')
-select_queue = { 'Later' }
+select_queue = { 'Files in a Folder', 'Later' }
 commands.new_project_from_map({ path = asmap })
 select_queue = {}
 local as_bni = util.read_file(asdir .. '/wc3.bni') or ''
 check(as_bni:find('script=as', 1, true) ~= nil, 'new project from map: script=as for AngelScript')
 check(as_bni:find('ujapi=1', 1, true) ~= nil, 'new project from map: [test] ujapi=1')
-check(as_bni:find('out=map.w3x', 1, true) ~= nil, 'new project from map: out=map.w3x')
+check(as_bni:find('out=build/map.w3x', 1, true) ~= nil, 'new project from map: out=build/map.w3x')
 check(calls[1] and calls[1].args[1] == 'angelscript'
   and calls[1].args[2] == asdir .. '/map.w3x',
   'new project from map: wc3 angelscript run on the copied map')
+
+-- Keep the Map as It Is: the map stays where it is; src/ is the code,
+-- the build writes build/<map name>.
+local keepdir = fixture .. '/keepproj'
+vim.fn.mkdir(keepdir, 'p')
+local kmap = keepdir .. '/my_map.w3x'
+util.write_file(kmap, 'keep map bytes')
+calls, responses = {}, {}
+respond(0, 'null')
+select_queue = { 'Keep the Map as It Is', 'Later' }
+commands.new_project_from_map({ path = kmap })
+select_queue = {}
+local kbni = util.read_file(keepdir .. '/wc3.bni') or ''
+check(util.read_file(kmap) == 'keep map bytes'
+  and vim.uv.fs_stat(keepdir .. '/map.w3x') == nil,
+  'new project keep: map stays at its name')
+check(kbni:find('root=my_map.w3x', 1, true) ~= nil, 'new project keep: root is the map')
+check(kbni:find('sources=src', 1, true) ~= nil and vim.uv.fs_stat(keepdir .. '/src') ~= nil,
+  'new project keep: code in src/')
+check(kbni:find('out=build/my_map.w3x', 1, true) ~= nil,
+  'new project keep: build writes build/my_map.w3x')
+check(#vim.fn.glob(keepdir .. '/.backup/*my_map.w3x', false, true) > 0,
+  'new project keep: original backed up')
+check((util.read_file(keepdir .. '/.gitignore') or ''):find('wc3.local.bni', 1, true) ~= nil,
+  'new project keep: wc3.local.bni ignored')
+
+-- A game folder outside the project goes into wc3.local.bni, not wc3.bni.
+local manifest_mod = require('neowar.manifest')
+local gd = fixture .. '/outside_game'
+local lproj = fixture .. '/localproj'
+vim.fn.mkdir(gd, 'p')
+vim.fn.mkdir(lproj, 'p')
+calls, responses = {}, {}
+respond(0, '[{"folder":' .. vim.json.encode(gd)
+  .. ',"game":true,"kind":"classic","version":"1.26.0.6401","error":null,"runs":null}]')
+select_queue = { "Choose the Game's Folder…" }
+input_queue = { gd }
+commands.new_project({ path = lproj })
+select_queue = {}
+local lbni = util.read_file(lproj .. '/wc3.bni') or ''
+local llocal = util.read_file(lproj .. '/wc3.local.bni') or ''
+check(#manifest_mod.get(lbni, 'project', 'game') == 0,
+  'new project: external game not in wc3.bni')
+local lgame = manifest_mod.get(llocal, 'project', 'game')[1]
+check(lgame ~= nil and manifest_mod.unvalue(lgame) == gd,
+  'new project: external game written to wc3.local.bni')
+check((util.read_file(lproj .. '/.gitignore') or ''):find('wc3.local.bni', 1, true) ~= nil,
+  'new project: wc3.local.bni ignored')
+os.remove(vim.fn.stdpath('state') .. '/neowar/games.json')
+
+-- :Wc3Run plan and :Wc3Tool completion.
+check(vim.fn.exists(':Wc3Run') == 2, ':Wc3Run registered')
+local cli_mod = require('neowar.cli')
+local game_dir = fixture .. '/cli_real/game'
+vim.fn.mkdir(game_dir, 'p')
+local rp = cli_mod.run_plan({ game_dir, '-window' }, nil)
+check(rp and rp.folder == game_dir and rp.args[1] == '-window',
+  'run_plan: folder and game arguments')
+rp = cli_mod.run_plan({ '-window' }, '/g/projectgame')
+check(rp and rp.folder == '/g/projectgame' and rp.args[1] == '-window',
+  'run_plan: the project game folder with arguments')
+local rp2, rex = cli_mod.run_plan({ '-window' }, nil)
+check(rp2 == nil and rex[1] == '-window', 'run_plan: asks for a folder when none')
+cli_mod._tools = {
+  { name = 'project_info' }, { name = 'map_info' }, { name = 'code_check' },
+}
+local names = cli_mod.complete_tool('ma', 'Wc3Tool ma', 10)
+check(#names == 1 and names[1] == 'map_info', 'complete_tool: matching names')
+check(cli_mod.complete_tool('', 'Wc3Tool ', 9)[1] == 'code_check',
+  'complete_tool: sorted names')
+check(#cli_mod.complete_tool('{}', 'Wc3Tool map_info {}', 20) == 0,
+  'complete_tool: nothing after the tool name')
+cli_mod._tools = nil
 
 -- Real CLI checks (no network, no home changes): a dummy game folder and
 -- a map folder with war3map.as.

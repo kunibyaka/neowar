@@ -221,21 +221,38 @@ local function show(id, entries)
       if e.parent and (not r or not r.name) then
         label = label .. '  <' .. e.parent .. '>'
       end
+      local custom = e.parent ~= nil
       items[i] = {
         label = label .. '  — ' .. e.source,
         entry = e,
         resolved = r,
+        custom = custom,
+        changed = not custom,
+        state = custom and 2 or 1,
       }
     end
     pick.select(items, {
       prompt = 'WC3 Objects — open:',
       format_item = function(it) return it.label end,
+      only = {
+        {
+          id = 'custom', label = 'Custom only',
+          more = "The map's own objects (based on a standard one)",
+          test = function(it) return it.custom == true end,
+        },
+        {
+          id = 'changed', label = 'Changed only',
+          more = "The game's objects the map changes",
+          test = function(it) return it.changed == true end,
+        },
+      },
       preview = function(it)
         local e, r = it.entry, it.resolved
         local lines = {
           'rawcode: ' .. tostring(e.code),
           'name:    ' .. tostring((r and r.name) or '(unnamed)'),
           'kind:    ' .. tostring((r and r.kind) or e.kind or '?'),
+          'state:   ' .. (it.custom and "custom (the map's own)" or "changed (the game's object changed)"),
           'file:    ' .. tostring(e.inner or e.file or '?'),
           'line:    ' .. tostring(e.line or '?'),
         }
@@ -616,49 +633,151 @@ function M.standards(kind_arg)
         if #ids == 0 then
           return util.notify("WC3: no " .. kind .. " objects in the game's files.")
         end
-        M.resolve(manifest_path, ids, function(resolved)
+        -- The map's own objects of this kind: changed copies of the
+        -- game's (state 1) and custom ones (state 2, based on a standard
+        -- one). Later roots replace earlier ones, as layers do.
+        local by_code = {}
+        local std_ids = {}
+        for _, id in ipairs(ids) do std_ids[id] = true end
+        for _, e in ipairs(entries_for_project(manifest_path)) do
+          if not e.kind or e.kind == kind then
+            local custom = e.parent ~= nil
+            if std_ids[e.code] then
+              by_code[e.code] = { entry = e, state = 1, changed = true }
+            elseif custom then
+              by_code[e.code] = { entry = e, state = 2, custom = true }
+            else
+              by_code[e.code] = { entry = e, state = 1, changed = true }
+            end
+          end
+        end
+        local codes, seen = {}, {}
+        for _, code in ipairs(ids) do
+          if not seen[code] then
+            seen[code] = true
+            codes[#codes + 1] = code
+          end
+        end
+        local custom_codes = {}
+        for code, mi in pairs(by_code) do
+          if mi.state == 2 and not seen[code] then
+            custom_codes[#custom_codes + 1] = code
+          end
+        end
+        table.sort(custom_codes)
+        for _, code in ipairs(custom_codes) do
+          seen[code] = true
+          codes[#codes + 1] = code
+        end
+        M.resolve(manifest_path, codes, function(resolved)
           local items = {}
-          for i, code in ipairs(ids) do
+          for _, code in ipairs(codes) do
             local r = resolved[code]
-            items[i] = {
-              label = ('%s  %s (%s)'):format(code,
-                (r and r.name) or '(unnamed)', (r and r.kind) or kind),
+            local mi = by_code[code]
+            local state = mi and mi.state or 0
+            local label = ('%s  %s (%s)'):format(code,
+              (r and r.name) or (mi and mi.entry.parent) or '(unnamed)',
+              (r and r.kind) or kind)
+            if state == 2 then
+              label = label .. '  — custom'
+            elseif state == 1 then
+              label = label .. '  — changed'
+            end
+            items[#items + 1] = {
+              label = label,
               code = code,
               resolved = r,
+              state = state,
+              custom = state == 2,
+              changed = state == 1,
+              entry = mi and mi.entry,
             }
           end
           pick.select(items, {
             prompt = 'WC3 ' .. kind .. ' objects (standard) — open:',
             format_item = function(it) return it.label end,
+            only = {
+              {
+                id = 'custom', label = 'Custom only',
+                more = "The map's own objects; Changed only on too: either",
+                test = function(it) return it.custom == true end,
+              },
+              {
+                id = 'changed', label = 'Changed only',
+                more = "The game's objects the map changes; Custom only on too: either",
+                test = function(it) return it.changed == true end,
+              },
+            },
             preview = function(it)
               local r = it.resolved
+              local source = it.state == 0 and ("the game's " .. tostring(info.slk))
+                or it.state == 1 and "the project's changed copy of the game's object"
+                or "the map's own (custom) object"
               local lines = {
                 'rawcode: ' .. tostring(it.code),
                 'name:    ' .. tostring((r and r.name) or '(unnamed)'),
                 'kind:    ' .. tostring((r and r.kind) or kind),
-                'source:  the game\'s ' .. tostring(info.slk),
-                '',
-                'Enter: info / create a changed copy in the project',
+                'state:   ' .. (it.state == 0 and 'standard'
+                  or it.state == 1 and 'changed' or 'custom'),
+                'source:  ' .. source,
               }
+              if it.entry then
+                lines[#lines + 1] = 'file:    '
+                  .. tostring(it.entry.inner or it.entry.file or '?')
+                if it.entry.parent then
+                  lines[#lines + 1] = 'base:    ' .. tostring(it.entry.parent)
+                end
+              end
+              lines[#lines + 1] = ''
+              lines[#lines + 1] = it.state == 0
+                and 'Enter: info / create a changed copy in the project'
+                or 'Enter: open / info'
               return lines
             end,
-            preview_title = 'Standard object',
+            preview_title = 'Object',
           }, function(picked)
             if not picked then return end
             local code, r = picked.code, picked.resolved
             if not code then return end
-            pick.select({ 'Info', 'Create changed copy', 'Cancel' },
-              { prompt = code .. ' —' }, function(action)
-                if action == 'Create changed copy' then
-                  M._create_changed_copy(manifest_path, kind, code)
-                elseif action == 'Info' then
-                  util.float({
-                    ('%s: %s (%s)'):format(code,
-                      (r and r.name) or '(unnamed)', (r and r.kind) or kind),
-                    'standard object — edit it by creating a changed copy',
-                  }, { title = 'WC3: Object', enter = true })
+            local function show_info()
+              local state = picked.state == 0 and 'standard object'
+                or picked.state == 1 and "changed copy of the game's object"
+                or "the map's own (custom) object"
+              local lines = {
+                ('%s: %s (%s)'):format(code,
+                  (r and r.name) or '(unnamed)', (r and r.kind) or kind),
+                state .. (picked.state == 0
+                  and ' — edit it by creating a changed copy' or ''),
+              }
+              if picked.entry then
+                lines[#lines + 1] = 'file: '
+                  .. tostring(picked.entry.inner or picked.entry.file or '?')
+                lines[#lines + 1] = 'line: ' .. tostring(picked.entry.line or '?')
+                if picked.entry.parent then
+                  lines[#lines + 1] = 'base: ' .. tostring(picked.entry.parent)
                 end
-              end)
+              end
+              util.float(lines, { title = 'WC3: Object', enter = true })
+            end
+            if picked.state ~= 0 and picked.entry then
+              pick.select({ 'Open', 'Info', 'Cancel' },
+                { prompt = code .. ' —' }, function(action)
+                  if action == 'Open' then
+                    open_entry(picked.entry)
+                  elseif action == 'Info' then
+                    show_info()
+                  end
+                end)
+            else
+              pick.select({ 'Info', 'Create changed copy', 'Cancel' },
+                { prompt = code .. ' —' }, function(action)
+                  if action == 'Create changed copy' then
+                    M._create_changed_copy(manifest_path, kind, code)
+                  elseif action == 'Info' then
+                    show_info()
+                  end
+                end)
+            end
           end)
         end)
       end)

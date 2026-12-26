@@ -145,6 +145,31 @@ function M.run_wc3(args, opts, cb)
   return bin
 end
 
+--- Like `run_wc3`, synchronous (`vim.system():wait`): for completion and
+--- other main-loop helpers that cannot wait on a callback.
+function M.run_wc3_sync(args, opts)
+  opts = opts or {}
+  local bin = opts.bin
+  if not bin then
+    local server = require('neowar.server')
+    bin = server.find_cli()
+  end
+  if not bin then
+    return { code = -1, out = '', err = 'no wc3 CLI binary (see :Wc3BuildServer)' }
+  end
+  local ok, res = pcall(function()
+    return vim.system(vim.list_extend({ bin }, args), {
+      cwd = opts.cwd,
+      stdin = opts.input,
+      text = true,
+    }):wait(opts.timeout or 10000)
+  end)
+  if not ok or type(res) ~= 'table' then
+    return { code = -1, out = '', err = tostring(res) }
+  end
+  return { code = res.code or -1, out = res.stdout or '', err = res.stderr or '' }
+end
+
 --- `wc3 settings` of `root` for the manifest text `text`:
 --- `cb({sections=, test=, full=} | nil, error)`.
 function M.settings_of(root, text, cb)

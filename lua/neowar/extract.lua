@@ -184,7 +184,35 @@ function M.extract(arg)
 
   local choices = { 'Convert to JASS', 'Extract as .trg files' }
   if not plan.why then choices[#choices + 1] = 'Cancel' end
-  pick.select(choices, { prompt = 'Extract Triggers:' }, function(choice)
+  pick.select(choices, {
+    prompt = 'Extract Triggers:',
+    preview = function(choice)
+      local lines = { choice, '' }
+      if choice == 'Convert to JASS' then
+        lines[#lines + 1] = 'Each trigger becomes a .j file, as a build makes it, in '
+          .. (plan.to and rel(plan.to) or '—') .. '.'
+      elseif choice == 'Extract as .trg files' then
+        lines[#lines + 1] = 'Each trigger becomes a .trg file (the editor\'s phrases) in '
+          .. (plan.to and rel(plan.to) or '—') .. '.'
+      else
+        lines[#lines + 1] = 'Leave the map and the project as they are.'
+      end
+      if not plan.why then
+        lines[#lines + 1] = ''
+        lines[#lines + 1] = 'Moved away (trash): ' .. rel(plan.wtg)
+          .. (plan.wct_there and (', ' .. rel(plan.wct)) or '')
+        if plan.add then
+          lines[#lines + 1] = 'sources=triggers is added under [code] in wc3.bni.'
+        end
+      end
+      if plan.why then
+        lines[#lines + 1] = ''
+        lines[#lines + 1] = plan.why
+      end
+      return lines
+    end,
+    preview_title = 'Extract Triggers',
+  }, function(choice)
     if not choice or choice == 'Cancel' then return end
     if plan.why then return util.notify('WC3: ' .. plan.why, vim.log.levels.WARN) end
     local as_jass = choice == 'Convert to JASS'

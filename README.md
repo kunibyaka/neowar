@@ -89,25 +89,35 @@ Classic (1.26a) game folder:
   generated JASS/Zinc script), `:Wc3TransitionsLast` (the last one with
   its kept time and parameters),
   `:Wc3GameCheck`, `:Wc3AngelScript`, `:Wc3CheckWE`, `:Wc3Assets`,
-  `:Wc3AssetAdd`, `:Wc3McpInstall`, `:Wc3Tool` (the newer `wc3` CLI
-  modes: game folders, AngelScript, World Editor checks, WarRaft assets,
-  MCP install and one-shot MCP tools; `:Wc3Tool` without a name picks
-  one of the MCP server's tools with its description and arguments as a
-  preview), and
+  `:Wc3AssetAdd`, `:Wc3McpInstall`, `:Wc3Tool`, `:Wc3Run` (the newer
+  `wc3` CLI modes: game folders, AngelScript, World Editor checks,
+  WarRaft assets, MCP install and one-shot MCP tools with name
+  completion, and `wc3 run` in a floating terminal; `:Wc3Tool` without a
+  name picks one of the MCP server's tools with its description and
+  arguments as a preview), and
   `:Wc3BuildServer` (below). New projects (`:Wc3NewProject`,
-  `:Wc3NewProjectFromMap`) write the current `wc3.bni` template; a map
-  whose script is its author's AngelScript (`wc3 angelscript`) gets
-  `script=as` and `[test] ujapi=1`. `:Wc3ChooseGame` and new-project game
-  prompts list known games with their version from `wc3 game` (and a
-  preview of the check: classic/Reforged, Test Map can run it or why
-  not).
+  `:Wc3NewProjectFromMap`) write the current `wc3.bni` template;
+  `:Wc3NewProjectFromMap` asks **Files in a Folder** or **Keep the Map
+  as It Is** (map stays, code in `src/`, build output under `build/`),
+  and a game folder outside the project goes into `wc3.local.bni`
+  (ignored) instead of `wc3.bni`. A map whose script is its author's
+  AngelScript (`wc3 angelscript`) gets `script=as` and `[test] ujapi=1`.
+  `:Wc3ChooseGame` and new-project game prompts list known games with
+  their version from `wc3 game` (and a preview of the check:
+  classic/Reforged, Test Map can run it or why not).
 - **Pickers**: Telescope when it is on the runtimepath (fuzzy search,
   previews, the user's mappings), falling back to `vim.ui.select`
-  (dressing.nvim or another handler) when it isn't. Previews cover
-  transitions (description, parameters and ranges), objects (rawcode,
-  name, kind, source), `wc3.bni` projects (the manifest text), maps,
-  files and tool arguments. `:Telescope neowar` exposes projects, maps,
-  builds, objects, transitions, transitions_last, games and tools.
+  (dressing.nvim or another handler) when it isn't. Any list mixing the
+  map's own with the game's (object browser, standard objects, trigger
+  and AI parameter object choices) has **Custom only** / **Changed only**
+  switches with counts (in Telescope `<C-o>` / `<C-s>` toggle them too;
+  both on show either). Previews cover transitions (description,
+  parameters and ranges), objects (rawcode, name, kind, state, source),
+  `wc3.bni` projects (the manifest text), maps, files, tool arguments,
+  trigger/AI parameter choices, function catalogs, places and Extract
+  Triggers. `:Telescope neowar` exposes projects, maps, builds, objects,
+  object_browser, standards, transitions, transitions_last, games,
+  tools, extract_triggers, storage and pick.
 - **Buffer editors (phase 2)**: the trigger editor as buffers
   (`:Wc3TriggerView` — tree + trigger view over `TRIGGER_VIEW/EDIT/
   CHOICES/CATALOG`, toggle/move/copy/paste/new/params/variables/

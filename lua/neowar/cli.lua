@@ -7,6 +7,7 @@ local util = require('neowar.util')
 local project = require('neowar.project')
 local manifest = require('neowar.manifest')
 local pick = require('neowar.pick')
+local server = require('neowar.server')
 
 local M = {}
 
@@ -524,6 +525,135 @@ function M.tool(args)
     }, function(t)
       if t then with_name(t.name, t) end
     end)
+  end)
+end
+
+local function mcp_request()
+  return vim.json.encode({
+    jsonrpc = '2.0', id = 1, method = 'initialize', params = {},
+  }) .. '\n' .. vim.json.encode({
+    jsonrpc = '2.0', id = 2, method = 'tools/list', params = vim.empty_dict(),
+  }) .. '\n'
+end
+
+local function parse_tools(out)
+  local tools = nil
+  for line in (out or ''):gmatch('[^\n]+') do
+    local ok, msg = pcall(vim.json.decode, line)
+    if ok and type(msg) == 'table' and msg.id == 2 and type(msg.result) == 'table' then
+      tools = msg.result.tools
+    end
+  end
+  if type(tools) ~= 'table' then return nil end
+  for i, t in ipairs(tools) do tools[i] = clean_tool(t) end
+  return tools
+end
+
+--- Tools loaded synchronously for `:Wc3Tool` completion (cached).
+function M.complete_tool(arglead, cmdline, cursorpos)
+  local before = (cmdline or ''):sub(1, (cursorpos or #cmdline) - 1)
+  local _, spaces = before:gsub('%s+', ' ')
+  if spaces >= 2 then return {} end
+  local tools = M._tools
+  if not tools then
+    local r = project.run_wc3_sync({ 'mcp' }, { input = mcp_request(), timeout = 3000 })
+    if r and r.code == 0 then
+      tools = parse_tools(r.out)
+      if tools then M._tools = tools end
+    end
+  end
+  if not tools then return {} end
+  local out = {}
+  local lead = (arglead or ''):lower()
+  for _, t in ipairs(tools) do
+    local n = t.name or ''
+    if lead == '' or n:lower():sub(1, #lead) == lead then out[#out + 1] = n end
+  end
+  table.sort(out)
+  return out
+end
+
+-- ------------------------------------------------------------ wc3 run
+
+--- The game folder a project's `[project] game=` names (first there),
+--- or nil.
+local function project_game_folder()
+  local mpath = project.manifest_of(nil)
+  if not mpath then return nil end
+  local root = util.dirname(mpath)
+  local text = util.read_file(mpath) or ''
+  for _, raw in ipairs(manifest.get(text, 'project', 'game')) do
+    local g = manifest.unvalue(raw)
+    if g ~= '' then
+      if g:sub(1, 1) ~= '/' and not g:match('^%a:') then g = util.join(root, g) end
+      local st = vim.uv.fs_stat(g)
+      if st and st.type == 'directory' then return g end
+    end
+  end
+  return nil
+end
+
+--- What `:Wc3Run [folder] [args...]` runs: `{folder, args}` for a folder
+--- argument or the project's `game=`; nil + `extra` (game arguments)
+--- when a folder has to be picked.
+function M.run_plan(args, project_game)
+  args = args or {}
+  local extra = {}
+  if #args > 0 and args[1] ~= '' then
+    local cand = vim.fn.expand(args[1])
+    local st = vim.uv.fs_stat(cand)
+    if st and st.type == 'directory' then
+      for i = 2, #args do extra[#extra + 1] = args[i] end
+      return { folder = cand, args = extra }
+    end
+  end
+  if project_game then
+    extra = {}
+    for _, a in ipairs(args) do
+      if a ~= '' then extra[#extra + 1] = a end
+    end
+    return { folder = project_game, args = extra }
+  end
+  for _, a in ipairs(args) do
+    if a ~= '' then extra[#extra + 1] = a end
+  end
+  return nil, extra
+end
+
+--- `:Wc3Run [folder] [args...]`: Warcraft III 1.26a by wc3-run in a
+--- floating terminal (the project's game folder unless given).
+function M.run(args)
+  args = args or {}
+  local plan, extra = M.run_plan(args, project_game_folder())
+  local function launch(folder, game_args)
+    if not folder then return end
+    local bin, why = server.find_cli()
+    if not bin then return util.error('WC3: ' .. tostring(why or 'no wc3 CLI binary')) end
+    local cmd = { bin, 'run', folder }
+    for _, a in ipairs(game_args or {}) do cmd[#cmd + 1] = a end
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[buf].buftype = 'terminal'
+    local win = vim.api.nvim_open_win(buf, true, {
+      relative = 'editor', width = math.floor(vim.o.columns * 0.9),
+      height = math.floor(vim.o.lines * 0.8),
+      row = math.floor(vim.o.lines * 0.1), col = math.floor(vim.o.columns * 0.05),
+      border = 'rounded', title = 'Warcraft III (wc3 run)', title_pos = 'left',
+    })
+    local job = vim.fn.termopen(cmd, { cwd = util.dirname(folder) or vim.uv.cwd() })
+    M._run_job = { job = job, buf = buf }
+    vim.api.nvim_create_autocmd('TermClose', {
+      buffer = buf,
+      callback = function()
+        if M._run_job and M._run_job.job == job then M._run_job = nil end
+        if vim.api.nvim_win_is_valid(win) then
+          pcall(vim.api.nvim_win_close, win, true)
+        end
+      end,
+    })
+  end
+  if plan then return launch(plan.folder, plan.args) end
+  require('neowar.game').pick({ prompt = 'Warcraft III to run (wc3 run)' }, function(f)
+    if f then launch(f, extra) end
   end)
 end
 

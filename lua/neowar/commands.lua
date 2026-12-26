@@ -1789,7 +1789,7 @@ local function project_manifest_text(o)
       .. 'script=as\n'
   end, 1)
   text = text:gsub('{out}', function()
-    return manifest.value(o.out or 'build/map.w3x')
+    return manifest.value('build/' .. (o.out or 'map.w3x'))
   end, 1)
   text = text:gsub('{test}', function()
     if not o.angelscript then return '// [test]' end
@@ -1801,10 +1801,30 @@ local function project_manifest_text(o)
   return text
 end
 
-local IGNORED = { '.DS_Store', 'build/', '.wc3/' }
+local LOCAL = 'wc3.local.bni'
+local LOCAL_HEAD = '// My own settings of this project, kept out of the repository (.gitignore).\n'
+  .. '// A section here replaces the same section of wc3.bni whole.\n'
+local IGNORED = { '.DS_Store', 'build/', '.wc3/', LOCAL }
 local BIG = 90 * 1024 * 1024
 local ROOT = 'root'
 local BACKUP = '.backup'
+
+--- Write a new project's `wc3.bni`; a game folder outside the project
+--- goes into `wc3.local.bni` (one's own, ignored) instead. True when it
+--- did. `o`: {roots, code, out, angelscript}.
+local function write_new_settings(project_dir, game, o)
+  o = vim.deepcopy(o or {})
+  local rel_game = game and project.relative(project_dir, game) or nil
+  local own = rel_game ~= nil
+    and (rel_game:sub(1, 1) == '/' or rel_game:match('^%a:') ~= nil or false)
+  if own then o.game = nil else o.game = rel_game end
+  util.write_file(util.join(project_dir, 'wc3.bni'), project_manifest_text(o))
+  if own then
+    local text = manifest.set(LOCAL_HEAD, 'project', 'game', { manifest.value(rel_game) })
+    util.write_file(util.join(project_dir, LOCAL), text)
+  end
+  return own
+end
 
 local function gitignore(project_dir, lines)
   local file = util.join(project_dir, '.gitignore')
@@ -1843,13 +1863,12 @@ function M.new_project(arg)
     ask_game(function(game, cancelled)
       if cancelled then return end
       vim.fn.mkdir(util.join(the_folder, ROOT), 'p')
-      local rel_game = game and project.relative(the_folder, game) or nil
-      util.write_file(util.join(the_folder, 'wc3.bni'),
-        project_manifest_text({ game = rel_game, roots = { ROOT } }))
+      local own = write_new_settings(the_folder, game, { roots = { ROOT } })
       gitignore(the_folder, IGNORED)
       vim.cmd.edit(vim.fn.fnameescape(util.join(the_folder, 'wc3.bni')))
       util.info('WC3: project made in ' .. the_folder
-        .. (game and '' or ' (no game yet: set game= in wc3.bni)'))
+        .. (game and '' or ' (no game yet: set game= in wc3.bni)')
+        .. (own and ' (your game folder in wc3.local.bni)' or ''))
     end)
   end
   if folder then return make(folder) end
@@ -1893,39 +1912,66 @@ function M.new_project_from_map(arg)
       return
     end
     local ext = util.ext_of(the_map)
-    local base = 'map.' .. ext
-    local same = util.basename(the_map):lower() == base
-    if not same and vim.uv.fs_stat(util.join(project_dir, base)) then
-      return util.notify(util.join(project_dir, base)
-        .. " is there already: the project's map would be it. Move it away first.", vim.log.levels.WARN)
-    end
-    ask_game(function(game, cancelled)
-      if cancelled then return end
-      local backup = back_up(project_dir, the_map)
-      if not same then
-        util.write_file(util.join(project_dir, base), util.read_file(the_map) or '')
-        os.remove(the_map)
+    local function proceed(keep)
+      local base = keep and util.basename(the_map) or ('map.' .. ext)
+      local same = keep or util.basename(the_map):lower() == base
+      if not same and vim.uv.fs_stat(util.join(project_dir, base)) then
+        return util.notify(util.join(project_dir, base)
+          .. " is there already: the project's map would be it. Move it away first.",
+          vim.log.levels.WARN)
       end
-      local map_path = util.join(project_dir, base)
-      project.run_wc3({ 'angelscript', map_path }, {}, function(r)
-        local is_as = false
-        if r.code == 0 then
-          local ok, v = pcall(vim.json.decode, r.out or 'null')
-          is_as = ok and type(v) == 'string' and v ~= ''
+      ask_game(function(game, cancelled)
+        if cancelled then return end
+        local backup = back_up(project_dir, the_map)
+        if not same then
+          util.write_file(util.join(project_dir, base), util.read_file(the_map) or '')
+          os.remove(the_map)
         end
-        vim.fn.mkdir(util.join(project_dir, ROOT), 'p')
-        local rel_game = game and project.relative(project_dir, game) or nil
-        util.write_file(util.join(project_dir, 'wc3.bni'),
-          project_manifest_text({ game = rel_game, roots = { base, ROOT }, out = base,
-            angelscript = is_as }))
-        local lines = vim.list_extend(vim.deepcopy(IGNORED), { BACKUP .. '/' })
-        local st = vim.uv.fs_stat(backup)
-        if st and st.size > BIG then lines[#lines + 1] = '/' .. base end
-        gitignore(project_dir, lines)
-        vim.cmd.edit(vim.fn.fnameescape(util.join(project_dir, 'wc3.bni')))
-        util.info('WC3: project made in ' .. project_dir
-          .. (is_as and ' (AngelScript map)' or '') .. ' (original kept in .backup/)')
+        local map_path = util.join(project_dir, base)
+        project.run_wc3({ 'angelscript', map_path }, {}, function(r)
+          local is_as = false
+          if r.code == 0 then
+            local ok, v = pcall(vim.json.decode, r.out or 'null')
+            is_as = ok and type(v) == 'string' and v ~= ''
+          end
+          vim.fn.mkdir(util.join(project_dir, keep and 'src' or ROOT), 'p')
+          local o = keep and { roots = { base }, code = 'src', out = base }
+            or { roots = { base, ROOT }, out = base }
+          o.angelscript = is_as
+          local own = write_new_settings(project_dir, game, o)
+          local lines = vim.list_extend(vim.deepcopy(IGNORED), { BACKUP .. '/' })
+          local st = vim.uv.fs_stat(backup)
+          if st and st.size > BIG then lines[#lines + 1] = '/' .. base end
+          gitignore(project_dir, lines)
+          vim.cmd.edit(vim.fn.fnameescape(util.join(project_dir, 'wc3.bni')))
+          util.info('WC3: project made in ' .. project_dir
+            .. (keep and ' (map kept as it is)' or '')
+            .. (is_as and ' (AngelScript map)' or '')
+            .. (own and ' (your game folder in wc3.local.bni)' or '')
+            .. ' (original kept in .backup/)')
+        end)
       end)
+    end
+    pick.select({
+      {
+        label = 'Files in a Folder',
+        detail = 'The map is renamed map.' .. ext
+          .. ', its files can be taken out into root/: for version control and work on it together.',
+        keep = false,
+      },
+      {
+        label = 'Keep the Map as It Is',
+        detail = util.basename(the_map)
+          .. ' stays what the World Editor edits; the code goes in src/, a build puts them together.',
+        keep = true,
+      },
+    }, {
+      prompt = ('A project of %s: how is its map kept?'):format(util.basename(the_map)),
+      format_item = function(it) return it.label end,
+      preview = function(it) return { it.label, '', it.detail or '' } end,
+      preview_title = 'New project',
+    }, function(chosen)
+      if chosen then proceed(chosen.keep) end
     end)
   end
   if map then return make(map) end
@@ -2612,6 +2658,7 @@ function M.assets(arg) require('neowar.cli').assets(arg) end
 function M.asset_add(args) require('neowar.cli').asset_add(args) end
 function M.mcp_install(args) require('neowar.cli').mcp_install(args) end
 function M.tool(args) require('neowar.cli').tool(args) end
+function M.run(args) require('neowar.cli').run(args) end
 
 M._views = {}
 

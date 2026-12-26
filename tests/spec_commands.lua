@@ -397,8 +397,8 @@ check(#vim.fn.glob(frommap .. '/.backup/*orig.w3x', false, true) > 0,
 check(wait_until(function()
   return ((read(frommap .. '/wc3.bni') or ''):find('root=map.w3x', 1, true)) ~= nil
 end, 30000), ':Wc3NewProjectFromMap roots the map')
-check(((read(frommap .. '/wc3.bni') or ''):find('out=map.w3x', 1, true)) ~= nil,
-  ':Wc3NewProjectFromMap keeps the map its build writes (out=map.w3x)')
+check(((read(frommap .. '/wc3.bni') or ''):find('out=build/map.w3x', 1, true)) ~= nil,
+  ':Wc3NewProjectFromMap keeps the map its build writes (out=build/map.w3x)')
 check(((read(frommap .. '/wc3.bni') or ''):find('ujapi=1', 1, true)) == nil,
   ':Wc3NewProjectFromMap: no AngelScript for a JASS map')
 
@@ -692,6 +692,14 @@ do
       return false
     end, 30000)
     check(listed_both, ':Wc3ObjectBrowser lists the project objects')
+    local has_custom = false
+    for _, it in ipairs(select_log[#select_log].items) do
+      if type(it) == 'table' and type(it.label) == 'string'
+        and it.label:find('Custom only (2)', 1, true) then
+        has_custom = true
+      end
+    end
+    check(has_custom, ':Wc3ObjectBrowser has a Custom only switch with count')
     local opened_obj = wait_until(function()
       return vim.api.nvim_buf_get_name(0):find('war3map.w3u', 1, true) ~= nil
     end, 30000)

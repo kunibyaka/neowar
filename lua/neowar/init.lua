@@ -231,7 +231,12 @@ local function register_commands()
   cmd('Wc3McpInstall', function(a) commands.mcp_install(a.fargs) end,
     { nargs = '*', complete = 'file', desc = 'neowar: install wc3 and write .mcp.json (wc3 install)' })
   cmd('Wc3Tool', function(a) commands.tool(a.fargs) end,
-    { nargs = '*', desc = "neowar: run one of wc3 mcp's tools (wc3 tool)" })
+    { nargs = '*', desc = "neowar: run one of wc3 mcp's tools (wc3 tool)",
+      complete = function(arglead, cmdline, cursorpos)
+        return require('neowar.cli').complete_tool(arglead, cmdline, cursorpos)
+      end })
+  cmd('Wc3Run', function(a) commands.run(a.fargs) end,
+    { nargs = '*', complete = 'dir', desc = "neowar: run Warcraft III 1.26a by wc3-run (wc3 run)" })
 end
 
 local done = false

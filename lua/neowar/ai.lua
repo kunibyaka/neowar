@@ -17,6 +17,7 @@ local protocol = require('neowar.protocol')
 local sections = require('neowar.sections')
 
 local pick = require('neowar.pick')
+local choices = require('neowar.choices')
 
 local M = {}
 
@@ -350,39 +351,57 @@ local function delete_field(st, s, f)
 end
 
 local function field_picker(st, s)
-  local items, actions = {}, {}
+  local items = {}
   for _, f in ipairs(s.fields) do
-    items[#items + 1] = f.key .. ' = ' .. short(f.value, 80)
-    actions[#actions + 1] = function() edit_field(st, s, f) end
+    items[#items + 1] = {
+      label = f.key .. ' = ' .. short(f.value, 80),
+      field = f, action = 'edit',
+    }
   end
-  items[#items + 1] = '+ add a field'
-  actions[#actions + 1] = function()
-    vim.ui.input({ prompt = 'Field key: ' }, function(key)
-      if not key or key == '' then return end
-      vim.ui.input({ prompt = key .. ' = ' }, function(value)
-        if value == nil then return end
-        local at = s.finish
-        set_source_lines(st, at, at, { key .. '=' .. value })
-      end)
-    end)
-  end
+  items[#items + 1] = { label = '+ add a field', action = 'add',
+    more = 'Add a key=value line to this section' }
   if #s.fields > 0 then
-    items[#items + 1] = '- delete a field'
-    actions[#actions + 1] = function()
-      pick.select(vim.tbl_map(function(f) return f.key .. ' = ' .. short(f.value, 60) end, s.fields),
-        { prompt = 'Delete field:' }, function(picked)
-          if not picked then return end
-          for _, f in ipairs(s.fields) do
-            if picked == f.key .. ' = ' .. short(f.value, 60) then
-              return delete_field(st, s, f)
-            end
-          end
-        end)
-    end
+    items[#items + 1] = { label = '- delete a field', action = 'delete',
+      more = 'Delete one of this section\'s fields' }
   end
-  pick.select(items, { prompt = ('%s %d fields:'):format(s.header, s.index) }, function(picked)
-    for i, item in ipairs(items) do
-      if item == picked then return actions[i]() end
+  pick.select(items, {
+    prompt = ('%s %d fields:'):format(s.header, s.index),
+    format_item = function(it) return it.label end,
+    preview = function(it)
+      if it.field then
+        return { 'field: ' .. tostring(it.field.key), 'value: ' .. tostring(it.field.value) }
+      end
+      return { it.label, it.more or '' }
+    end,
+    preview_title = 'Field',
+  }, function(picked)
+    if not picked then return end
+    if picked.action == 'edit' then
+      return edit_field(st, s, picked.field)
+    elseif picked.action == 'add' then
+      return vim.ui.input({ prompt = 'Field key: ' }, function(key)
+        if not key or key == '' then return end
+        vim.ui.input({ prompt = key .. ' = ' }, function(value)
+          if value == nil then return end
+          local at = s.finish
+          set_source_lines(st, at, at, { key .. '=' .. value })
+        end)
+      end)
+    elseif picked.action == 'delete' then
+      local del = {}
+      for _, f in ipairs(s.fields) do
+        del[#del + 1] = { label = f.key .. ' = ' .. short(f.value, 60), field = f }
+      end
+      pick.select(del, {
+        prompt = 'Delete field:',
+        format_item = function(it) return it.label end,
+        preview = function(it)
+          return { 'field: ' .. tostring(it.field.key), 'value: ' .. tostring(it.field.value) }
+        end,
+        preview_title = 'Field',
+      }, function(fp)
+        if fp then delete_field(st, s, fp.field) end
+      end)
     end
   end)
 end
@@ -420,57 +439,14 @@ local function choices_flow(st, s, test, path)
     if c.error then
       return util.notify('WC3: ' .. c.error, vim.log.levels.WARN)
     end
-    local options = {}
     local function set_param(kind, value)
       local rest = ('%d\n%s\n%s\n%s'):format(OP.SET_PARAM, path, kind, value)
       ask(2, st.src_id, test, rest, function(decoded) apply_edit(st, s, decoded) end)
     end
-    if c.presets and #c.presets > 0 then
-      options[#options + 1] = { label = 'Preset', run = function()
-        local items = {}
-        for _, p in ipairs(c.presets) do items[#items + 1] = { label = p[2], value = p[1] } end
-        pick.select(items, { prompt = 'Preset:', format_item = function(it) return it.label end },
-          function(picked) if picked then set_param('preset', picked.value) end end)
-      end }
-    end
-    if c.variables and #c.variables > 0 then
-      options[#options + 1] = { label = 'Variable', run = function()
-        local items = {}
-        for _, v in ipairs(c.variables) do
-          items[#items + 1] = { label = v[1] .. (v[3] and '[]' or '') .. ' : ' .. (v[2] or ''), value = v[1] }
-        end
-        pick.select(items, { prompt = 'Variable:', format_item = function(it) return it.label end },
-          function(picked) if picked then set_param('variable', picked.value) end end)
-      end }
-    end
-    if c.calls and #c.calls > 0 then
-      options[#options + 1] = { label = 'Function', run = function()
-        local items = {}
-        for _, call in ipairs(c.calls) do
-          items[#items + 1] = { label = call[3] and call[3] ~= '' and (call[3] .. ' - ' .. call[2]) or call[2], value = call[1] }
-        end
-        pick.select(items, { prompt = 'Function:', format_item = function(it) return it.label end },
-          function(picked) if picked then set_param('call', picked.value) end end)
-      end }
-    end
-    if c.value then
-      options[#options + 1] = { label = 'Value', run = function()
-        local default = (c.current and c.current.kind == 'value') and c.current.value or ''
-        vim.ui.input({ prompt = 'Value: ', default = default }, function(v)
-          if v ~= nil then set_param('value', v) end
-        end)
-      end }
-    end
-    if #options == 0 then
-      return util.notify(('WC3: nothing of type %s to pick: edit the text.'):format(
-        c.type_name or c.type or '?'), vim.log.levels.WARN)
-    end
-    pick.select(vim.tbl_map(function(o) return o.label end, options),
-      { prompt = ('Parameter (%s):'):format(c.type_name or c.type or '?') }, function(picked)
-        for _, o in ipairs(options) do
-          if o.label == picked then o.run() end
-        end
-      end)
+    choices.pick_parameter(c, set_param, {
+      nothing = ('WC3: nothing of type %s to pick: edit the text.')
+        :format(c.type_name or c.type or '?'),
+    })
   end)
 end
 
@@ -479,50 +455,48 @@ local function catalog_flow(st, s, replace)
   ask(3, st.src_id, test, '', function(items)
     if not items then return end
     if items.error then return util.notify('WC3: ' .. items.error, vim.log.levels.WARN) end
-    local choices = {}
-    for _, item in ipairs(items) do
-      local name, title, cat, hint, show = item[1], item[2], item[3], item[4], item[5]
-      local label = title or name
-      if show and cat and cat ~= '' then label = cat .. ' - ' .. label end
-      if hint and hint ~= '' then label = label .. '  — ' .. hint end
-      choices[#choices + 1] = { label = label, name = name }
-    end
-    pick.select(choices, { prompt = replace and 'Replace the condition with:' or 'Insert a condition:',
-      format_item = function(it) return it.label end }, function(picked)
-      if not picked then return end
-      local call = picked.name .. '()'
-      if replace and s then
-        replace_test(st, s, call)
-      else
-        M.add_condition(st, call)
-      end
-    end)
+    choices.pick_catalog(items, replace and 'Replace the condition with:' or 'Insert a condition:',
+      function(name)
+        local call = name .. '()'
+        if replace and s then
+          replace_test(st, s, call)
+        else
+          M.add_condition(st, call)
+        end
+      end)
   end)
 end
 
 local function condition_menu(st, s)
   local test = current_test(st, s)
   local items = {
-    'View (phrase and problems)',
-    'Choices (a parameter)',
-    'Edit (raw op)',
-    'Catalog (condition functions)',
-    'Replace from catalog',
-    'Copy test',
+    { label = 'View (phrase and problems)', more = 'Show the condition as a phrase, and what is wrong with it' },
+    { label = 'Choices (a parameter)', more = 'Pick the value of one parameter (preset, variable, function, object)' },
+    { label = 'Edit (raw op)', more = 'Edit the condition line as the AI editor\'s raw op' },
+    { label = 'Catalog (condition functions)', more = 'Insert another condition from the AI functions catalog' },
+    { label = 'Replace from catalog', more = 'Replace this condition with one from the catalog' },
+    { label = 'Copy test', more = 'Copy the condition line' },
   }
-  pick.select(items, { prompt = ('condition %d: %s'):format(s.index, short(test, 40)) },
-    function(picked)
-      if picked == items[1] then
+  pick.select(items, {
+    prompt = ('condition %d: %s'):format(s.index, short(test, 40)),
+    format_item = function(it) return it.label end,
+    preview = function(it)
+      return { it.label, '', it.more or '', '', 'test: ' .. tostring(test) }
+    end,
+    preview_title = 'AI Condition',
+  }, function(picked)
+      if not picked then return end
+      if picked.label == items[1].label then
         ask(0, st.src_id, test, '', function(decoded)
           if decoded then
             util.float(view_lines(decoded), { title = 'WC3: AI Condition', enter = true })
           end
         end)
-      elseif picked == items[2] then
+      elseif picked.label == items[2].label then
         vim.ui.input({ prompt = 'Parameter path (e.g. 0 or 1/0): ', default = '0' }, function(path)
           if path and path ~= '' then choices_flow(st, s, test, path) end
         end)
-      elseif picked == items[3] then
+      elseif picked.label == items[3].label then
         vim.ui.input({ prompt = 'Edit op: ', default = tostring(OP.SET_PARAM) }, function(op)
           if not op or op == '' then return end
           vim.ui.input({ prompt = 'Edit argument: ' }, function(arg)
@@ -530,11 +504,11 @@ local function condition_menu(st, s)
             ask(2, st.src_id, test, op .. '\n' .. arg, function(decoded) apply_edit(st, s, decoded) end)
           end)
         end)
-      elseif picked == items[4] then
+      elseif picked.label == items[4].label then
         catalog_flow(st, s, false)
-      elseif picked == items[5] then
+      elseif picked.label == items[5].label then
         catalog_flow(st, s, true)
-      elseif picked == items[6] then
+      elseif picked.label == items[6].label then
         clipboard = { text = test, condition = true }
         notify_ok('WC3: condition test copied')
       end
@@ -642,7 +616,15 @@ end
 local function add_section(st)
   local kinds = vim.tbl_keys(TEMPLATES)
   table.sort(kinds)
-  pick.select(kinds, { prompt = 'Add a section:' }, function(kind)
+  pick.select(kinds, {
+    prompt = 'Add a section:',
+    preview = function(kind)
+      local t = TEMPLATES[kind]
+      if not t then return { kind } end
+      return t(1)
+    end,
+    preview_title = 'Section',
+  }, function(kind)
     if not kind then return end
     local lines = source_lines(st)
     local list = parse(lines)

@@ -31,9 +31,15 @@ The plugin also auto-setups when sourced unless
 `build_on_external_change`, `close_blocks` (default true), `log_level`,
 `keymaps`. See `neowar.config`. Pickers open in Telescope when it is
 installed, else in `vim.ui.select`'s handler; `:Telescope neowar`
-offers projects, maps, builds, objects, transitions, transitions_last,
-games and tools. Previews show transition parameters, objects, `wc3.bni`
-manifests, map files and MCP tool arguments.
+offers projects, maps, builds, objects, object_browser, standards,
+transitions, transitions_last, games, tools, extract_triggers, storage
+and pick. Previews show transition parameters, objects, `wc3.bni`
+manifests, map files, MCP tool arguments, trigger/AI parameter choices
+and catalogs. Lists mixing the map's objects with the game's have
+`Custom only` / `Changed only` switches with counts (`<C-o>` / `<C-s>`
+in Telescope).
+New projects: external game folders go to `wc3.local.bni`; from a map
+one chooses Files in a Folder or Keep the Map as It Is (code in `src/`).
 
 ==============================================================================
 COMMANDS					*neowar-commands*
@@ -127,6 +133,7 @@ COMMANDS					*neowar-commands*
 :Wc3AssetAdd [address]		Add a WarRaft asset (wc3 asset-add)
 :Wc3McpInstall [--user] [projects]	Install wc3 and .mcp.json (wc3 install)
 :Wc3Tool [name] [json]		Run an MCP tool (wc3 tool)
+:Wc3Run [folder] [args...]	Run Warcraft III 1.26a by wc3-run (wc3 run)
 
 Not in neowar (no TUI form): the World Editor / model viewer /
 console / UI-editor webviews, the DAP debugger, background removal,
