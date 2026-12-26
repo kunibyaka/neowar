@@ -47,6 +47,8 @@ require('neowar').setup({ bin = bin, lazy = true, warraft_url = false })
 local util = require('neowar.util')
 local project = require('neowar.project')
 local grep = require('neowar.grep')
+local server = require('neowar.server')
+local protocol = require('neowar.protocol')
 
 local function finish()
   if failures > 0 then
@@ -167,26 +169,40 @@ if sample and vim.uv.fs_stat(sample) then
   util.write_file(act, assert(util.read_file(sample), 'cannot read sample map'))
   local bni = util.read_file(dir .. '/wc3.bni') or ''
   util.write_file(dir .. '/wc3.bni', bni .. 'root=act.w3x\n')
+  server.ensure()
+  local inner = 'function main takes nothing returns nothing\n    // librehub_marker\nendfunction\n'
+  local wargs = server.wait_for(function(cb)
+    server.fs(protocol.FS_OP.WRITE, act .. '/war3map.j', '',
+      protocol.FS_FLAG.CREATE + protocol.FS_FLAG.OVERWRITE, inner,
+      function(ans, err) cb(ans, err) end)
+  end, 10000)
+  check(wargs and wargs[1] and not wargs[1].error, 'archive: test map member written')
   vim.cmd.edit(vim.fn.fnameescape(main))
-  local am, atrunc, anotes = grep.search(dir, 'librehub', { archives = { act } })
+  local am, atrunc, anotes = grep.search(dir, 'librehub_marker', { archives = { act } })
   check(am ~= nil and not atrunc, 'archive: search ran')
-  check(am and #am >= 1 and am[1].archive == act and am[1].inner == 'war3map.wts'
-    and am[1].rel:find('act.w3x', 1, true) ~= nil,
-    'archive: finds librehub in war3map.wts inside the map')
-  if am and am[1] then
+  local found_map = false
+  for _, m in ipairs(am or {}) do
+    if m.archive == act and m.inner == 'war3map.j' and m.rel:find('act.w3x', 1, true) then
+      found_map = true
+      am[1] = m
+      break
+    end
+  end
+  check(found_map, 'archive: finds librehub_marker in war3map.j inside the map')
+  if found_map then
     local apv = table.concat(grep.preview(am[1]), '\n')
-    check(apv:find('librehub', 1, true) ~= nil,
-      'archive: preview includes the map string')
+    check(apv:find('librehub_marker', 1, true) ~= nil,
+      'archive: preview includes the map member line')
   end
   check(#anotes == 0 or type(anotes) == 'table', 'archive: notes returned')
-  local noarch = grep.search(dir, 'librehub', {})
+  local noarch = grep.search(dir, 'librehub_marker', {})
   check(#noarch == 0, 'archive: not searched when archives list is empty')
-  select_log, select_choice = {}, 'war3map.wts'
-  grep.open('librehub')
+  select_log, select_choice = {}, 'war3map.j'
+  grep.open('librehub_marker')
   check(#select_log == 1 and #(select_log[1].items or {}) >= 1,
     'archive: :Wc3Grep finds the map archive by default')
   check(vim.api.nvim_buf_get_name(0):sub(1, 9) == 'wc3map://'
-    and vim.api.nvim_buf_get_name(0):sub(-12) == '/war3map.wts',
+    and vim.api.nvim_buf_get_name(0):sub(-10) == '/war3map.j',
     'archive: Enter opens the map member (got ' .. vim.api.nvim_buf_get_name(0) .. ')')
 else
   io.write('skip: archive search checks (NEOWAR_TEST_MAP unset)\n')
