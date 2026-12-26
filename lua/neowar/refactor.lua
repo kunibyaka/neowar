@@ -57,6 +57,11 @@ local function content_async(id, line, character, text, cb, timeout_ms)
     function(answer) cb(decode(answer)) end)
 end
 
+--- Async `QUERY.CONTENT` (never blocks the editor; stubbable in tests).
+function M.content_async(id, line, character, text, cb, timeout_ms)
+  return content_async(id, line, character, text, cb, timeout_ms)
+end
+
 local function warn(prefix, v)
   local reason = (type(v) == 'table' and v.error) or 'the language server did not answer'
   util.notify(prefix .. ': ' .. tostring(reason), vim.log.levels.WARN)
@@ -493,6 +498,30 @@ local function opens_block(line)
 end
 M.opens_block = opens_block
 
+--- A line that may open a block (also the incomplete `if x` that the
+--- server's `close` turns into `if x then`): only these ask the server,
+--- so Enter anywhere else never waits on it.
+local function potential_opener(line)
+  if opens_block(line) then return true end
+  local mods = {
+    private = true, public = true, protected = true, static = true,
+    const = true, constant = true, shared = true,
+  }
+  local body = (line or ''):match('^%s*(.-)%s*$') or ''
+  while true do
+    local word, rest = body:match('^(%a+)%s+(.*)$')
+    if not word or not mods[word] then break end
+    body = rest
+  end
+  local first = body:match('^(%a+)') or ''
+  return first == 'if' or first == 'elseif' or first == 'else' or first == 'for'
+    or first == 'while' or first == 'switch' or first == 'loop' or first == 'do'
+    or first == 'repeat' or first == 'function' or first == 'method'
+    or first == 'struct' or first == 'library' or first == 'scope'
+    or first == 'module' or first == 'interface' or first == 'class'
+    or first == 'namespace' or first == 'globals'
+end
+
 local function indent_unit(buf)
   local sw = vim.bo[buf].shiftwidth
   if not sw or sw == 0 then sw = vim.bo[buf].tabstop or 4 end
@@ -596,41 +625,65 @@ function M.complete_enter(buf)
   if grew ~= 1 then return end
   local new_line = lines[p.line + 2]
   if not new_line or not new_line:match('^[ \t]*$') then return end
-  local v = M.content(p.id, p.line, 0, 'close', 1000)
-  if type(v) ~= 'table' then v = {} end
   local opener_now = lines[p.line + 1]
-  local patched = opener_now
-  if type(v.insert) == 'string' and v.insert ~= '' and type(v.at) == 'number' then
-    local ok, byte = pcall(vim.str_byteindex, opener_now, 'utf-8', v.at, false)
-    if ok then
-      patched = opener_now:sub(1, byte) .. v.insert .. opener_now:sub(byte + 1)
-    end
-  end
-  local closer = type(v.closer) == 'string' and v.closer or ''
-  local base = patched:match('^[ \t]*') or ''
+  local opens = can_indent and opens_block(opener_now)
+  -- Lines that cannot open anything (calls, locals, closers, blanks…)
+  -- never wait on the server: their Enter is done here.
+  if can_indent and not opens and not potential_opener(opener_now) then return end
+  local base = opener_now:match('^[ \t]*') or ''
   local indent = base .. unit
-  local opens = can_indent and opens_block(patched)
-  if closer == '' and patched == opener_now then
-    -- Nothing for the server to close: still indent inside an opener
-    -- whose closer is already further down (or a `{` / `then` block).
-    if opens and new_line ~= indent then set_indent(buf, p.line + 1, indent, true) end
-    return
+  if opens and new_line ~= indent then
+    set_indent(buf, p.line + 1, indent, true)
   end
-  if patched ~= opener_now then
-    vim.api.nvim_buf_set_lines(buf, p.line, p.line + 1, false, { patched })
-  end
-  if closer == '' then
-    -- A missing `then`/`do` only: the new line goes one unit in.
-    set_indent(buf, p.line + 1, opens and indent or new_line, true)
-    return
-  end
-  -- The new line is the row p.line + 1 (0-based): put the inner indent
-  -- there and the closer at the opener's indent under it, cursor inside.
-  local win = vim.fn.bufwinid(buf)
-  vim.api.nvim_buf_set_lines(buf, p.line + 1, p.line + 2, false, { indent, base .. closer })
-  if win ~= -1 then
-    pcall(vim.api.nvim_win_set_cursor, win, { p.line + 2, #indent })
-  end
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
+  local id, line0 = p.id, p.line
+  -- The `close` query is async: a slow server never freezes Enter. If the
+  -- user typed or moved before its answer, the buffer's tick changed and
+  -- nothing is touched.
+  M.content_async(id, line0, 0, 'close', function(v)
+    if type(v) ~= 'table' then return end
+    if not vim.api.nvim_buf_is_valid(buf) or not vim.api.nvim_buf_is_loaded(buf) then
+      return
+    end
+    if vim.api.nvim_buf_get_changedtick(buf) ~= tick then return end
+    local ls = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    if ls[line0 + 1] ~= opener_now then return end
+    local nl = ls[line0 + 2]
+    if not nl or not nl:match('^[ \t]*$') then return end
+    local patched = opener_now
+    if type(v.insert) == 'string' and v.insert ~= '' and type(v.at) == 'number' then
+      local ok, byte = pcall(vim.str_byteindex, opener_now, 'utf-8', v.at, false)
+      if ok then
+        patched = opener_now:sub(1, byte) .. v.insert .. opener_now:sub(byte + 1)
+      end
+    end
+    local closer = type(v.closer) == 'string' and v.closer or ''
+    if patched == opener_now and closer == '' then return end
+    if not vim.bo[buf].modifiable then return end
+    local win = vim.fn.bufwinid(buf)
+    if win ~= -1 then
+      local cur = vim.api.nvim_win_get_cursor(win)
+      if cur[1] - 1 ~= line0 + 1 then return end
+    end
+    local base2 = patched:match('^[ \t]*') or ''
+    local indent2 = base2 .. unit
+    local opens2 = can_indent and opens_block(patched)
+    if patched ~= opener_now then
+      vim.api.nvim_buf_set_lines(buf, line0, line0 + 1, false, { patched })
+    end
+    if closer == '' then
+      if opens2 and nl ~= indent2 then
+        set_indent(buf, line0 + 1, indent2, true)
+      end
+      return
+    end
+    -- The new line is the row line0 + 1 (0-based): put the inner indent
+    -- there and the closer at the opener's indent under it, cursor inside.
+    vim.api.nvim_buf_set_lines(buf, line0 + 1, line0 + 2, false, { indent2, base2 .. closer })
+    if win ~= -1 then
+      pcall(vim.api.nvim_win_set_cursor, win, { line0 + 2, #indent2 })
+    end
+  end, 5000)
 end
 
 --- Hooks installed once on the first attach (when `close_blocks` is on).

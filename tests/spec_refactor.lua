@@ -51,6 +51,7 @@ local function lines(buf)
 end
 
 local original_content = refactor.content
+local original_content_async = refactor.content_async
 
 -- Block closer logic, independent of the binary's answer. Enter is sent
 -- from real insert mode (`A<CR>`); the headless loop does not fire
@@ -59,6 +60,9 @@ local original_content = refactor.content
 local canned
 refactor.content = function(_, _, _, _)
   return canned
+end
+refactor.content_async = function(_, _, _, _, cb)
+  cb(canned)
 end
 local cr = vim.api.nvim_replace_termcodes('<CR>', true, false, true)
 local esc = vim.api.nvim_replace_termcodes('<Esc>', true, false, true)
@@ -209,6 +213,7 @@ check(refactor.opens_block('        if (x)') == true, 'opens_block: Zinc/AngelSc
 check(refactor.opens_block('    call Foo()') == false, 'opens_block: plain call')
 
 refactor.content = original_content
+refactor.content_async = original_content_async
 for _, b in ipairs({ plain_buf, closer_buf, if_buf, as_buf, pair_buf, ex_j, ex_as, ex_zn }) do
   vim.api.nvim_buf_delete(b, { force = true })
 end
