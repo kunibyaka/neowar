@@ -55,6 +55,7 @@ COMMANDS					*neowar-commands*
 :Wc3TestLog [errors|warnings|all|history] [path]	Last Test Map log; quickfix + <CR> to source; history picker
 :Wc3Diagnostics [errors|warnings|all] [--all-projects]  Project diagnostics picker (scope, preview, quickfix, fixes)
 :Wc3Symbols [workspace] [query]  Document/workspace symbols picker (preview + jump)
+:Wc3CodeActions		LSP code actions (fixes/refactorings) picker; range works
 :Wc3Help			Contextual keys and commands for the current buffer
 :Wc3Wts [map-or-wts] [query]	Pick a war3map.wts string; open its STRING line
 :Wc3Grep [--regex] [--ext=...] [--no-archives] [query]  Search project text + map archives (preview + jump)

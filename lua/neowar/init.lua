@@ -62,6 +62,9 @@ local function register_commands()
     { nargs = '*', desc = 'neowar: search project text files (code, .trg, .wts, ...)' })
   cmd('Wc3Symbols', function(a) commands.symbols(a.fargs) end,
     { nargs = '*', desc = 'neowar: document/workspace symbols picker (workspace [query])' })
+  cmd('Wc3CodeActions', function(a)
+    commands.code_actions({ range = a.range, line1 = a.line1, line2 = a.line2 })
+  end, { nargs = 0, range = true, desc = 'neowar: LSP code actions (fixes/refactorings) picker' })
   cmd('Wc3Help', function() commands.help() end,
     { desc = 'neowar: contextual commands and keys for this buffer' })
   cmd('Wc3JassState', function(a) commands.jass_state(a.fargs) end,

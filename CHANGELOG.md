@@ -95,6 +95,10 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- LSP code actions: `:Wc3CodeActions` (range-capable) picks the quick
+  fixes and refactorings available at the cursor/selection, previews
+  edits and diagnostics, and applies the workspace edit or runs the
+  client command on Enter.
 - LSP navigation: `:Wc3Symbols [workspace] [query]` picks the current
   file's document symbols or the project's workspace symbols (kind,
   parent and source preview; Enter jumps to the symbol/file).

@@ -542,6 +542,11 @@ function M.symbols(args)
 end
 
 
+--- `:Wc3CodeActions` (optional command range): LSP fixes/refactorings.
+function M.code_actions(opts)
+  return require('neowar.codeactions').open(opts)
+end
+
 --- `:Wc3Help`: contextual commands/keys for the current buffer.
 function M.help()
   return require('neowar.help').open()

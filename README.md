@@ -152,6 +152,9 @@ Classic (1.26a) game folder:
   `:Wc3Symbols [workspace] [query]` (Telescope picker over the current
   file's document symbols or the project's workspace symbols with
   kind/parent/source preview and Enter to jump),
+  `:Wc3CodeActions` (or `:'<,'>Wc3CodeActions` for a line range: LSP
+  fixes and refactorings at the cursor/selection with edit/diagnostic
+  preview; Enter applies the edit and/or runs the command),
   `:Wc3RefactorMove`/`:Wc3RefactorExtractFunction`/
   `:Wc3RefactorExtractLocal`/`:Wc3RefactorInline` (JASS refactorings,
   also as LSP code actions; block closers are inserted on Enter,
