@@ -184,4 +184,5 @@ run_spec spec_log.lua
 run_spec spec_agent.lua
 run_spec spec_ui.lua
 run_spec spec_diagnostics.lua
+run_spec spec_wts.lua
 echo "all specs passed"

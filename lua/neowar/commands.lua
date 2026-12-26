@@ -462,6 +462,11 @@ function M.diagnostics(args)
   return require('neowar.diagnostics').open(args)
 end
 
+--- `:Wc3Wts [path-or-map] [query...]`: pick a map's string table entry.
+function M.wts(args)
+  return require('neowar.wts').open(args)
+end
+
 --- `:Wc3JassState [seconds]`: run the map's script without the game.
 function M.jass_state(arg)
   return require('neowar.agent').jass_state(arg)

@@ -51,6 +51,8 @@ local function register_commands()
     { nargs = '*', complete = function(lead)
       return vim.tbl_filter(function(w) return w:find(lead, 1, true) == 1 end, { 'errors', 'warnings', 'all' })
     end, desc = 'neowar: project diagnostics picker + quickfix (errors|warnings|all)' })
+  cmd('Wc3Wts', function(a) commands.wts(a.fargs) end,
+    { nargs = '*', complete = 'file', desc = 'neowar: pick a war3map.wts string (path/map, query)' })
   cmd('Wc3JassState', function(a) commands.jass_state(first_arg(a)) end,
     { nargs = '?', desc = "neowar: run the map's script without the game (wc3 tool jass_state)" })
   cmd('Wc3GamePlay', function(a) commands.game_play(a.args ~= '' and a.args or nil) end,

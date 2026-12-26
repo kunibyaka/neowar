@@ -62,6 +62,9 @@ Classic (1.26a) game folder:
   `:Wc3Diagnostics [errors|warnings|all]` (project-wide diagnostics
   picker including unopened files: source preview, quickfix items, Enter
   to jump, and a fix row to apply a quick fix),
+  `:Wc3Wts [map-or-wts] [query]` (pick a `war3map.wts` string via
+  `wc3 tool wts_list`: `TRIGSTR_<n>`, comment/origin, text preview;
+  Enter opens the `.wts` at its `STRING` line),
   `:Wc3JassState [seconds]` (build then run the map's script on
   wc3-run's VM without the game; JSON state in a `wc3state://` buffer),
   `:Wc3GamePlay [file]` (play a `.scenario` in the game out of sight via
