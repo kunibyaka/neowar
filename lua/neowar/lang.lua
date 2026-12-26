@@ -93,6 +93,34 @@ function M.is_bni(path)
     or (name:sub(1, 7) == 'war3map' and name:sub(-4) == '.txt')
 end
 
+--- `'commentstring'` defaults for the filetypes this plugin registers
+--- (VS Code's `comments.lineComment` of the same languages), so
+--- Neovim's built-in `gcc`/`gc` commenting works. Lua keeps its
+--- runtime default (`-- %s`). SLK and `imp` have no comments.
+M.COMMENTSTRING = {
+  jass = '// %s', vjass = '// %s', zinc = '// %s', angelscript = '// %s',
+  lua = '-- %s',
+  bni = '// %s', fdf = '// %s', txt2 = '// %s', wts = '// %s',
+  trg = '// %s', ['wc3-toc'] = '// %s', mdl = '// %s', wc3piece = '// %s',
+}
+for _, ft in ipairs({
+  'w3a', 'w3b', 'w3d', 'w3h', 'w3q', 'w3t', 'w3u', 'w3o', 'w3c',
+  'w3e', 'w3i', 'w3r', 'w3s', 'wai', 'wct', 'mmp', 'w3g', 'doo',
+  'wtg', 'mdx', 'wc3-units',
+}) do
+  M.COMMENTSTRING[ft] = '// %s'
+end
+
+--- Give `buf` its language's commentstring unless the user (or a
+--- ftplugin) already set one.
+function M.apply_commentstring(buf)
+  if not vim.api.nvim_buf_is_valid(buf) then return end
+  local cs = M.COMMENTSTRING[vim.bo[buf].filetype]
+  if cs and vim.bo[buf].commentstring == '' then
+    vim.bo[buf].commentstring = cs
+  end
+end
+
 --- Register filetypes with Neovim. Called once from `setup()`.
 function M.register_filetypes()
   local ext = {

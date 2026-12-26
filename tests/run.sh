@@ -179,4 +179,5 @@ run_spec spec_transitions.lua
 run_spec spec_cli.lua
 run_spec spec_filters.lua
 run_spec spec_terminal.lua
+run_spec spec_comment.lua
 echo "all specs passed"

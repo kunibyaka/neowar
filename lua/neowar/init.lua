@@ -248,7 +248,8 @@ function M.setup(user)
   if done then return M end
   done = true
 
-  require('neowar.lang').register_filetypes()
+  local lang = require('neowar.lang')
+  lang.register_filetypes()
   require('neowar.lsp').wire()
   require('neowar.objects').register()
   require('neowar.commands').register_hex_autocmd()
@@ -263,7 +264,10 @@ function M.setup(user)
   local group = vim.api.nvim_create_augroup('neowar', { clear = true })
   vim.api.nvim_create_autocmd({ 'BufReadPost', 'FileType' }, {
     group = group,
-    callback = function(ev) attach(ev.buf) end,
+    callback = function(ev)
+      lang.apply_commentstring(ev.buf)
+      attach(ev.buf)
+    end,
   })
   vim.api.nvim_create_autocmd('BufWipeout', {
     group = group,
@@ -277,7 +281,10 @@ function M.setup(user)
 
   -- Attach buffers already open.
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_loaded(buf) then attach(buf) end
+    if vim.api.nvim_buf_is_loaded(buf) then
+      lang.apply_commentstring(buf)
+      attach(buf)
+    end
   end
 
   if not config.get().lazy then
