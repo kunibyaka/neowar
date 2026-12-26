@@ -195,4 +195,5 @@ run_spec spec_codeactions.lua
 run_spec spec_telescope_preview.lua
 run_spec spec_placement.lua
 run_spec spec_mapmeta.lua
+run_spec spec_catalog.lua
 echo "all specs passed"

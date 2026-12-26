@@ -161,6 +161,15 @@ Classic (1.26a) game folder:
   `:Wc3AiScript` (the AI exported as its `.ai` JASS script),
   `:Wc3MergeMade`/`:Wc3MergeApply`/`:Wc3MergeDiscard` (a deprotected
   script's main/config beside the build's, and back),
+  `:Wc3TriggerFunctions [--kind=..] [query]` (World Editor trigger
+  functions from `UI\TriggerData.txt` via `trg_functions`: summary
+  preview, Enter fetches full details and inserts the ready line below
+  the cursor), `:Wc3TriggerTypes [type] [query]` (trigger types and
+  presets via `trg_types`; insert a preset code at the cursor),
+  `:Wc3Natives [--kind=..] [--script=..] [query]` (JASS natives,
+  functions and globals from `common.j`/`Blizzard.j`/`common.ai` via
+  `jass_natives`: declaration, comment, script/line preview; Enter
+  inserts the name at the cursor),
   `:Wc3Symbols [workspace] [query]` (Telescope picker over the current
   file's document symbols or the project's workspace symbols with
   kind/parent/source preview and Enter to jump),

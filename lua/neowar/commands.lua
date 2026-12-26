@@ -2793,6 +2793,11 @@ end
 function M.units(args) return require('neowar.placement').units(args) end
 function M.doodads(args) return require('neowar.placement').doodads(args) end
 
+-- Editor catalogs (delegate; catalog.lua).
+function M.trigger_functions(args) return require('neowar.catalog').trigger_functions(args) end
+function M.trigger_types(args) return require('neowar.catalog').trigger_types(args) end
+function M.natives(args) return require('neowar.catalog').natives(args) end
+
 -- Map metadata pickers (delegate; mapmeta.lua).
 function M.regions(args) return require('neowar.mapmeta').regions(args) end
 function M.cameras(args) return require('neowar.mapmeta').cameras(args) end

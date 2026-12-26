@@ -75,6 +75,7 @@ local CODE_CMDS = {
   'Wc3Split', 'Wc3RefactorMove', 'Wc3RefactorExtractFunction',
   'Wc3RefactorExtractLocal', 'Wc3RefactorInline',
   'Wc3Diagnostics', 'Wc3Grep', 'Wc3ProjectSettings', 'Wc3Symbols', 'Wc3CodeActions',
+  'Wc3TriggerFunctions', 'Wc3TriggerTypes', 'Wc3Natives',
 }
 
 local BNI_CMDS = {
@@ -87,6 +88,7 @@ local TRIGGER_CMDS = {
   'Wc3TriggerView', 'Wc3TriggerSearch', 'Wc3ExtractTriggers',
   'Wc3TakeCodeOut', 'Wc3CustomPiece', 'Wc3ConvertCustomText',
   'Wc3ShowJass', 'Wc3ShowLua', 'Wc3ShowAngelScript', 'Wc3Grep',
+  'Wc3TriggerFunctions', 'Wc3TriggerTypes', 'Wc3Natives',
 }
 
 local MAP_CMDS = {

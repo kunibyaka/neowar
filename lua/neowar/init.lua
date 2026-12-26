@@ -61,6 +61,12 @@ local function register_commands()
     { nargs = '*', complete = 'file', desc = 'neowar: pick a war3map.wts string (path/map, query)' })
   cmd('Wc3Grep', function(a) commands.grep(a.args ~= '' and a.args or nil) end,
     { nargs = '*', desc = 'neowar: search project text files (code, .trg, .wts, ...)' })
+  cmd('Wc3TriggerFunctions', function(a) commands.trigger_functions(a.fargs) end,
+    { nargs = '*', desc = 'neowar: World Editor trigger functions picker (insert ready line)' })
+  cmd('Wc3TriggerTypes', function(a) commands.trigger_types(a.fargs) end,
+    { nargs = '*', desc = 'neowar: World Editor trigger types and presets picker' })
+  cmd('Wc3Natives', function(a) commands.natives(a.fargs) end,
+    { nargs = '*', desc = 'neowar: JASS natives/functions/globals picker (common.j, Blizzard.j, ...)' })
   cmd('Wc3Symbols', function(a) commands.symbols(a.fargs) end,
     { nargs = '*', desc = 'neowar: document/workspace symbols picker (workspace [query])' })
   cmd('Wc3CodeActions', function(a)

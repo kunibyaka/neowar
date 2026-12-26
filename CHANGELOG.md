@@ -95,6 +95,10 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- Editor catalogs: `:Wc3TriggerFunctions` (World Editor trigger
+  functions, inserts the ready line), `:Wc3TriggerTypes` (types and
+  presets, inserts preset code) and `:Wc3Natives` (JASS
+  natives/functions/globals, inserts the name), with detail previews.
 - Map metadata pickers: `:Wc3Regions`, `:Wc3Cameras`, `:Wc3Sounds`,
   `:Wc3Imports` and `:Wc3MinimapIcons` list the map's metadata files
   with previews and open the decoded file at the picked section/line.
