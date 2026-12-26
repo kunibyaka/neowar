@@ -203,4 +203,5 @@ run_spec spec_audit.lua
 run_spec spec_preflight.lua
 run_spec spec_ujapi.lua
 run_spec spec_asproject.lua
+run_spec spec_asincludes.lua
 echo "all specs passed"

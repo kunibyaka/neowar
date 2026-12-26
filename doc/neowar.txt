@@ -97,6 +97,7 @@ COMMANDS					*neowar-commands*
 :Wc3MapFiles [map]		List/open/act on a map's files (new/import/rename/delete)
 :Wc3Units [options] [query]	Placed units picker (war3mapUnits.doo sections)
 :Wc3Doodads [options] [query]	Placed doodads picker (war3map.doo sections)
+:Wc3AsIncludes [file|--project]  AngelScript #include graph and composition picker
 :Wc3NewAngelScriptProject [folder]  New AngelScript/UjAPI project (script=as, ujapi=1)
 :Wc3SwitchToAngelScript [project]  Switch a project to AngelScript/UjAPI
 :Wc3Ujapi [project]		UjAPI/AngelScript status (folder, files, project config, warnings)

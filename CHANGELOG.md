@@ -95,6 +95,9 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- AngelScript includes: `:Wc3AsIncludes [file|--project]` resolves each
+  `#include` like a build (beside the file, sources/map roots), marks
+  missing ones and lists project `.as` files as entry/included/stray.
 - AngelScript/UjAPI projects: `:Wc3NewAngelScriptProject [folder]`
   creates a project with `script=as`, `[test] ujapi=1` and
   `src/war3map.as`; `:Wc3SwitchToAngelScript [project]` switches an

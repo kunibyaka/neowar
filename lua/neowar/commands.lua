@@ -2955,6 +2955,9 @@ end
 function M.units(args) return require('neowar.placement').units(args) end
 function M.doodads(args) return require('neowar.placement').doodads(args) end
 
+-- AngelScript includes (delegate; asincludes.lua).
+function M.as_includes(args) return require('neowar.asincludes').open(args) end
+
 -- UjAPI status/install (delegate; ujapi.lua).
 function M.ujapi(args) return require('neowar.ujapi').status_command(args) end
 function M.ujapi_install(args) return require('neowar.ujapi').install_command(args) end

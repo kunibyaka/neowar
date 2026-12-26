@@ -133,6 +133,10 @@ Classic (1.26a) game folder:
   `wc3 tool doo_list`: name from the game's files, id, owner/position,
   detail preview; Enter opens the decoded `war3mapUnits.doo` /
   `war3map.doo` at that section),
+  `:Wc3AsIncludes [file|--project]` (AngelScript `#include` picker:
+  resolves includes beside each file and in `sources=`/map roots, marks
+  missing ones, or lists all `.as` files as entry/included/stray with
+  their include graph),
   `:Wc3NewAngelScriptProject [folder]` (new project with `[build]
   script=as`, `[test] ujapi=1`, `root/` and a `src/war3map.as`
   template), `:Wc3SwitchToAngelScript [project]` (sets `script=as` on

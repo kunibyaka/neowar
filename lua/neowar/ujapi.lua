@@ -146,6 +146,7 @@ local function scan_as_files(root)
   table.sort(entries)
   return files, entries
 end
+M.scan_as_files = scan_as_files
 
 --- Inspect the UjAPI environment and optionally a project manifest.
 function M.inspect(manifest_path)

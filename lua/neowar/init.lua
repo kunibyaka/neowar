@@ -153,6 +153,8 @@ local function register_commands()
     { nargs = '?', complete = 'file', desc = 'neowar: switch a project to AngelScript/UjAPI (script=as, ujapi=1)' })
   cmd('Wc3NewProjectFromMap', function(a) commands.new_project_from_map(path_arg(a)) end,
     { nargs = '?', complete = 'file', desc = 'neowar: new project from a .w3x/.w3m' })
+  cmd('Wc3AsIncludes', function(a) commands.as_includes(a.fargs) end,
+    { nargs = '*', complete = 'file', desc = 'neowar: AngelScript #include graph and composition picker' })
   cmd('Wc3Ujapi', function(a) commands.ujapi(a.fargs) end,
     { nargs = '*', desc = 'neowar: UjAPI and AngelScript project status (folder/files/warnings)' })
   cmd('Wc3UjapiInstall', function(a) commands.ujapi_install(a.fargs) end,
