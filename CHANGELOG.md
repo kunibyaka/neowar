@@ -95,6 +95,10 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- Map images and derived files: `:Wc3MapImage terrain|pathing` renders
+  `w3e_image`/`wpm_image` through `wc3 mcp` (keeping the picture bytes
+  the CLI drops), writes PNGs to `.wc3/images/` and opens them;
+  `:Wc3MapDerive` regenerates pathing, minimap, icons and shadows.
 - Editor catalogs: `:Wc3TriggerFunctions` (World Editor trigger
   functions, inserts the ready line), `:Wc3TriggerTypes` (types and
   presets, inserts preset code) and `:Wc3Natives` (JASS

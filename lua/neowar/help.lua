@@ -96,7 +96,8 @@ local MAP_CMDS = {
   'Wc3MapFiles', 'Wc3MapToFolder', 'Wc3MapRestoreNames',
   'Wc3MapNewFile', 'Wc3MapRenameFile', 'Wc3MapDeleteFile',
   'Wc3MapImportFile', 'Wc3Units', 'Wc3Doodads', 'Wc3Regions',
-  'Wc3Cameras', 'Wc3Sounds', 'Wc3Imports', 'Wc3MinimapIcons', 'Wc3Grep',
+  'Wc3Cameras', 'Wc3Sounds', 'Wc3Imports', 'Wc3MinimapIcons',
+  'Wc3MapImage', 'Wc3MapDerive', 'Wc3Grep',
 }
 
 local OBJ_CMDS = {

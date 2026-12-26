@@ -133,6 +133,11 @@ Classic (1.26a) game folder:
   `wc3 tool doo_list`: name from the game's files, id, owner/position,
   detail preview; Enter opens the decoded `war3mapUnits.doo` /
   `war3map.doo` at that section),
+  `:Wc3MapImage [terrain|pathing] [--scale=N] [--show=..] [--region=..]`
+  (renders `w3e_image` / `wpm_image` through `wc3 mcp`, writes the PNG
+  under `.wc3/images/` and opens it in the image viewer command),
+  `:Wc3MapDerive [--what=..] [--into=root]` (regenerates
+  `war3map.wpm`, minimap, icons and shadows with `map_derive`),
   `:Wc3Regions [--map=..] [query]`, `:Wc3Cameras`, `:Wc3Sounds`,
   `:Wc3Imports`, `:Wc3MinimapIcons` (the map's `war3map.w3r/w3c/w3s/imp/mmp`
   entries through `w3r_list`/`w3c_list`/`w3s_list`/`imp_list`/`mmp_list`,

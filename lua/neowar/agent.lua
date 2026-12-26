@@ -41,6 +41,59 @@ function M.call_tool(name, args, opts, cb)
   end)
 end
 
+--- Call one MCP tool through `wc3 mcp` and return its full MCP content
+--- array (`{type="text", text=...}`, `{type="image", data=<base64>, ...}`):
+--- the CLI `wc3 tool` drops images; pictures need this.
+--- `cb({content={...}}|nil, error|nil)`.
+function M.call_tool_content(name, args, opts, cb)
+  opts = opts or {}
+  local lines = {
+    vim.json.encode({
+      jsonrpc = '2.0', id = 1, method = 'initialize',
+      params = {
+        protocolVersion = '2025-06-18', capabilities = {},
+        clientInfo = { name = 'neowar', version = '1' },
+      },
+    }),
+    vim.json.encode({ jsonrpc = '2.0', method = 'notifications/initialized' }),
+    vim.json.encode({
+      jsonrpc = '2.0', id = 2, method = 'tools/call',
+      params = { name = name, arguments = args or {} },
+    }),
+  }
+  local payload = table.concat(lines, '\n') .. '\n'
+  project.run_wc3({ 'mcp' }, { cwd = opts.cwd, input = payload }, function(r)
+    if r.code ~= 0 then
+      return cb(nil, err_text(r))
+    end
+    local resp = nil
+    for line in tostring(r.out or ''):gmatch('[^\n]+') do
+      local ok, msg = pcall(vim.json.decode, line)
+      if ok and type(msg) == 'table' and msg.id == 2 then
+        resp = msg
+        break
+      end
+    end
+    if not resp then
+      return cb(nil, ('wc3 mcp: no answer for %s'):format(name))
+    end
+    if resp.error then
+      return cb(nil, tostring(resp.error.message or resp.error))
+    end
+    local result = type(resp.result) == 'table' and resp.result or {}
+    local content = type(result.content) == 'table' and result.content or {}
+    if result.isError then
+      local parts = {}
+      for _, c in ipairs(content) do
+        if type(c) == 'table' and type(c.text) == 'string' then parts[#parts + 1] = c.text end
+      end
+      local text = table.concat(parts, '\n')
+      return cb(nil, text ~= '' and text or ('wc3 mcp: %s failed'):format(name))
+    end
+    cb({ content = content }, nil, r)
+  end)
+end
+
 local function open_split_file(path)
   vim.cmd('split ' .. vim.fn.fnameescape(path))
 end
@@ -60,6 +113,7 @@ local function open_external(path)
     util.info('WC3: ' .. path)
   end
 end
+M.open_external = open_external
 
 --- Parse `jass_state` arguments: `[seconds] [key=value ...]`.
 --- Keys: `seconds=`, `players=`, `chat=`, `spells=`. Values may be

@@ -143,6 +143,10 @@ local function register_commands()
     { nargs = '?', complete = 'dir', desc = 'neowar: new project in a folder' })
   cmd('Wc3NewProjectFromMap', function(a) commands.new_project_from_map(path_arg(a)) end,
     { nargs = '?', complete = 'file', desc = 'neowar: new project from a .w3x/.w3m' })
+  cmd('Wc3MapImage', function(a) commands.map_image(a.fargs) end,
+    { nargs = '*', desc = 'neowar: render a map terrain/pathing PNG (w3e_image / wpm_image)' })
+  cmd('Wc3MapDerive', function(a) commands.map_derive(a.fargs) end,
+    { nargs = '*', desc = 'neowar: regenerate pathing, minimap, icons and shadows (map_derive)' })
   cmd('Wc3MapInfo', function(a) commands.map_info(path_arg(a)) end,
     { nargs = '?', complete = 'file', desc = 'neowar: a map\'s info' })
   cmd('Wc3MapRestoreNames', function(a)
