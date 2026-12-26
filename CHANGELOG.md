@@ -52,10 +52,13 @@
   it off, `:Wc3PreviewImage` still shows the picture.
 - Pickers and menus: `:Wc3Pick` lists every registered `:Wc3*` command
   with its description (Telescope search, Enter runs it);
-  `:Wc3ProjectSettings` edits the project's settings one key at a time
+  `:Wc3ProjectSettings` edits project settings one key at a time
   (validated by `wc3 tool project_write`; sections in `wc3.local.bni`
-  are edited there); `:Wc3TriggerSearch` searches `.trg` files and the
-  map's `war3map.wtg` triggers/variables and opens the picked trigger in
+  are edited there), with `Add build…`, `Remove build…`,
+  `Choose test build…` (`[test] build=`), file/dir completion on path
+  fields and `project_write` warnings shown after saving;
+  `:Wc3TriggerSearch` searches `.trg` files and the map's
+  `war3map.wtg` triggers/variables and opens the picked trigger in
   `:Wc3TriggerView`; `:Wc3TakeCodeOut` runs `wct_extract` with a toggle
   picker over the custom script/custom-text triggers.
 - `:Wc3MapFiles` previews text map files' contents (binary files report

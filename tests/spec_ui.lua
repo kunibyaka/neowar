@@ -13,6 +13,7 @@ end
 local bin = assert(os.getenv('NEOWAR_TEST_BIN'), 'NEOWAR_TEST_BIN not set')
 local notifications = {}
 local input_queue = {}
+local last_input_opts = nil
 local select_log = {}
 local select_queue = {}
 local function install_select()
@@ -34,6 +35,7 @@ local function install_select()
 end
 install_select()
 vim.ui.input = function(opts, cb)
+  last_input_opts = opts
   local v = table.remove(input_queue, 1)
   if v == nil then v = opts.default end
   cb(v)
@@ -84,11 +86,15 @@ util.write_file(dir .. '/src/main.j', 'function main takes nothing returns nothi
 vim.cmd.edit(vim.fn.fnameescape(manifest_path))
 
 local schema = {
+  { name = 'project', many = false, title = 'Game', help = 'game', keys = {
+    { name = 'game', kind = 'folder', many = true, default = '', help = 'game folder' },
+  } },
   { name = 'code', many = false, title = 'Code', help = 'code files', keys = {
     { name = 'sources', kind = 'mask', many = true, default = '', help = 'sources' },
   } },
   { name = 'build', many = true, title = 'Build', help = 'builds', keys = {
     { name = 'script', kind = 'choice', choices = { 'j', 'lua', 'as', 'jvm' }, many = false, default = 'j', help = 'script' },
+    { name = 'out', kind = 'file', many = false, default = '', help = 'output map' },
     { name = 'compatible', kind = 'flag', many = false, default = '0', help = 'compatible' },
   } },
   { name = 'test', many = false, title = 'Test Map', help = 'test', keys = {
@@ -151,6 +157,11 @@ agent.call_tool = function(name, args, opts, cb)
   if args.text and args.text:find('speed=bad', 1, true) then
     return cb(nil, '1: not a number')
   end
+  if args.text and args.text:find('speed=5', 1, true) then
+    return cb({ written = args.path, problems = {
+      { file = 'wc3.bni', line = 3, level = 'warning', message = 'speed warning probe' },
+    } }, nil)
+  end
   cb({ written = args.path }, nil)
 end
 
@@ -196,6 +207,55 @@ settings.open_manifest(manifest_path)
 check(manifest.get(util.read_file(manifest_path) or '', 'build', 'script')[1] == 'lua',
   'settings editor: choice field written')
 
+-- Path fields receive input completion (dir for folder, file for file/mask).
+tool_calls, notifications = {}, {}
+select_queue = { 'project] game' }
+input_queue = { '/games/wc3' }
+settings.open_manifest(manifest_path)
+check(last_input_opts and last_input_opts.completion == 'dir',
+  'settings editor: folder field uses dir completion')
+check(manifest.get(util.read_file(manifest_path) or '', 'project', 'game')[1] == '/games/wc3',
+  'settings editor: folder field written')
+select_queue = { ' out ' }
+input_queue = { 'build/debug.w3x' }
+settings.open_manifest(manifest_path)
+check(last_input_opts and last_input_opts.completion == 'file',
+  'settings editor: file field uses file completion')
+check(manifest.get(util.read_file(manifest_path) or '', 'build', 'out')[1] == 'build/debug.w3x',
+  'settings editor: file field written')
+
+-- project_write warnings are shown after save.
+notifications, select_queue = {}, { ' speed ' }
+input_queue = { '5' }
+settings.open_manifest(manifest_path)
+check(notified('speed warning probe'), 'settings editor: project_write warning shown')
+check(manifest.get(util.read_file(manifest_path) or '', 'test', 'speed')[1] == '5',
+  'settings editor: value with warning still saved')
+
+-- Add build, choose test build, clear test build, remove build.
+notifications, select_queue = {}, { 'Add build…' }
+input_queue = { 'debug' }
+settings.open_manifest(manifest_path)
+mt = util.read_file(manifest_path) or ''
+local found_debug_build = false
+for _, b in ipairs(manifest.builds_of(mt)) do if b.name == 'debug' then found_debug_build = true end end
+check(found_debug_build, 'settings editor: Add build adds a named [build]')
+select_queue = { 'Choose test build…', 'debug' }
+settings.open_manifest(manifest_path)
+check(manifest.get(util.read_file(manifest_path) or '', 'test', 'build')[1] == 'debug',
+  'settings editor: Choose test build sets [test] build=')
+select_queue = { 'Choose test build…', '(default build)' }
+settings.open_manifest(manifest_path)
+check(#manifest.get(util.read_file(manifest_path) or '', 'test', 'build') == 0,
+  'settings editor: default test build clears [test] build=')
+notifications, select_queue = {}, { 'Remove build…', 'debug' }
+settings.open_manifest(manifest_path)
+mt = util.read_file(manifest_path) or ''
+local still_debug = false
+for _, b in ipairs(manifest.builds_of(mt)) do if b.name == 'debug' then still_debug = true end end
+check(not still_debug and notified('remove build debug'),
+  'settings editor: Remove build removes the named [build]')
+
 -- A section in wc3.local.bni is edited there, not in wc3.bni.
 local local_path = dir .. '/wc3.local.bni'
 util.write_file(local_path, '[test]\nspeed=9\n')
@@ -210,7 +270,7 @@ input_queue = { '8' }
 settings.open_manifest(manifest_path)
 check(manifest.get(util.read_file(local_path) or '', 'test', 'speed')[1] == '8',
   'settings editor: local section edited in wc3.local.bni')
-check(manifest.get(util.read_file(manifest_path) or '', 'test', 'speed')[1] == '4',
+check(manifest.get(util.read_file(manifest_path) or '', 'test', 'speed')[1] == '5',
   'settings editor: wc3.bni [test] untouched when local has it')
 vim.fn.delete(local_path)
 

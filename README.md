@@ -89,8 +89,10 @@ Classic (1.26a) game folder:
   `:Wc3ProjectInfo` (read-only project/Test Map state),
   `:Wc3ProjectSettings` (interactive editor over `wc3 settings` and
   `wc3 tool project_write`: edit game, roots, sources, builds, script,
-  compatible, test options and player slots; a section present in
-  `wc3.local.bni` is edited there),
+  compatible, test options and player slots; `Add build…` /
+  `Remove build…` / `Choose test build…`, file/dir completion for path
+  fields, `project_write` warnings shown after saving; a section present
+  in `wc3.local.bni` is edited there),
   `:Wc3OpenProject`, `:Wc3ProjectRoot`, `:Wc3CdProject`, `:Wc3AllSettings`
   (read-only view with defaults, following `wc3.bni` as typed),
   `:Wc3ChooseGame`, `:Wc3Fix`, `:Wc3ExpandMacros`, `:Wc3ShowJass` /

@@ -205,6 +205,19 @@ function M.in_force(main, local_text)
   return table.concat(out, '\n')
 end
 
+--- `text` without the `index`th `[section]`: its header and settings,
+--- and the comments and blank lines between them (not those above it).
+function M.remove_section(text, section, index)
+  local nl = eol(text)
+  local s = M.section_of(text, section, index or 0)
+  if not s then return text end
+  local lines = split_lines(text)
+  local out = {}
+  for i = 1, s.line do out[#out + 1] = lines[i] end
+  for i = s.end_ + 1, #lines do out[#out + 1] = lines[i] end
+  return table.concat(out, nl)
+end
+
 --- The builds of a manifest's text: each `[build]`'s line and name
 --- (`manifestBuilds` in `extension.js`).
 function M.builds_of(text)

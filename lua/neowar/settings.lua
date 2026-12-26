@@ -173,6 +173,24 @@ function M.open_manifest(manifest_path)
         return util.error('WC3: Project Settings: wc3 settings gave no settings.')
       end
       local open_menu
+      local function format_warnings(res)
+        if type(res) ~= 'table' or type(res.problems) ~= 'table' or #res.problems == 0 then
+          return nil
+        end
+        local out = {}
+        for _, p in ipairs(res.problems) do
+          if type(p) == 'table' then
+            local where = tostring(p.file or 'settings')
+            local line = tonumber(p.line)
+            if line and line > 0 then where = where .. ':' .. tostring(line) end
+            out[#out + 1] = where .. ': ' .. tostring(p.message or p.level or 'warning')
+          elseif type(p) == 'string' and p ~= '' then
+            out[#out + 1] = p
+          end
+        end
+        if #out == 0 then return nil end
+        return 'WC3: Project Settings warnings:\n' .. table.concat(out, '\n')
+      end
       local function after_write(target, new_text, section, key_name)
         local ok, werr = project.write_settings(target, new_text)
         if not ok then return util.error('WC3: Project Settings: ' .. tostring(werr)) end
@@ -191,6 +209,8 @@ function M.open_manifest(manifest_path)
               util.error('WC3: Project Settings: nothing written.')
               return open_menu()
             end
+            local warn = format_warnings(res)
+            if warn then util.notify(warn, vim.log.levels.WARN) end
             after_write(target, new_text, section, key_name)
           end)
       end
@@ -243,10 +263,18 @@ function M.open_manifest(manifest_path)
         local hint = ''
         if k.many then hint = ' (separate several with ;)' end
         if kind == 'player' then hint = ' (playerN=..., separated with ;)' end
-        vim.ui.input({
+        local completion = nil
+        if kind == 'file' or kind == 'folderOrMap' or kind == 'mask' then
+          completion = 'file'
+        elseif kind == 'folder' then
+          completion = 'dir'
+        end
+        local input_opts = {
           prompt = ('WC3 [%s] %s%s: '):format(it.section, it.key.name, hint),
           default = table.concat(it.display, '; '),
-        }, function(value)
+        }
+        if completion then input_opts.completion = completion end
+        vim.ui.input(input_opts, function(value)
           if value == nil then return end
           local v = trim(value)
           local raws = {}
@@ -275,6 +303,111 @@ function M.open_manifest(manifest_path)
           edit_value(it, raws)
         end)
       end
+      local effective_text = project.settings_text(manifest_path)
+      local cur_test_build = manifest.get(effective_text, 'test', 'build')[1]
+      cur_test_build = cur_test_build and manifest.unvalue(cur_test_build) or ''
+      local build_names = {}
+      for _, b in ipairs(manifest.builds_of(effective_text)) do
+        if b.name ~= '' then build_names[#build_names + 1] = b.name end
+      end
+      local build_file = project.file_for(manifest_path, 'build')
+      local build_text = project.text_of(build_file)
+      local build_sections = {}
+      for _, s in ipairs(manifest.parse(build_text)) do
+        if s.name == 'build' then build_sections[#build_sections + 1] = s end
+      end
+
+      local function add_build()
+        vim.ui.input({ prompt = 'New build name (letters, digits, _ and -): ' }, function(name)
+          if name == nil then return end
+          name = trim(name)
+          if name == '' then return open_menu() end
+          if not name:match('^[%w_%-]+$') then
+            util.error('WC3: Project Settings: build names are letters, digits, _ and -.')
+            return open_menu()
+          end
+          for _, b in ipairs(manifest.builds_of(project.settings_text(manifest_path))) do
+            if b.name == name then
+              util.error('WC3: Project Settings: a build named ' .. name .. ' exists already.')
+              return open_menu()
+            end
+          end
+          local old = project.text_of(build_file)
+          local after = manifest.add_section(old, 'build', { { 'name', manifest.value(name) } })
+          write_change(build_file, after, 'build', 'add build ' .. name)
+        end)
+      end
+
+      local function remove_build()
+        local file = project.file_for(manifest_path, 'build')
+        local text = project.text_of(file)
+        local secs = {}
+        for _, s in ipairs(manifest.parse(text)) do
+          if s.name == 'build' then secs[#secs + 1] = s end
+        end
+        if #secs == 0 then
+          util.notify('WC3: Project Settings: no [build] section to remove.', vim.log.levels.WARN)
+          return open_menu()
+        end
+        local function label_of(s)
+          local name = ''
+          for _, item in ipairs(s.items) do
+            if item.key == 'name' then name = manifest.unvalue(trim(item.raw)) break end
+          end
+          return name ~= '' and name or '(default build)'
+        end
+        local function remove_at(idx, label)
+          local after = manifest.remove_section(text, 'build', idx - 1)
+          write_change(file, after, 'build', 'remove build ' .. label)
+        end
+        if #secs == 1 then return remove_at(1, label_of(secs[1])) end
+        local labels = {}
+        for _, s in ipairs(secs) do labels[#labels + 1] = label_of(s) end
+        pick.select(labels, {
+          prompt = 'Remove which [build]?',
+          preview = function(lbl)
+            return { 'Remove [build] ' .. lbl, '', 'The build and its settings are deleted from ' .. file .. '.' }
+          end,
+          preview_title = 'Remove build',
+        }, function(lbl)
+          if not lbl then return end
+          for i, s in ipairs(secs) do
+            if label_of(s) == lbl then return remove_at(i, lbl) end
+          end
+          open_menu()
+        end)
+      end
+
+      local function choose_test_build()
+        local labels = { '(default build)' }
+        for _, name in ipairs(build_names) do labels[#labels + 1] = name end
+        local fake_test = {
+          section = 'test',
+          index = 0,
+          key = { name = 'build', kind = 'text' },
+        }
+        pick.select(labels, {
+          prompt = 'WC3: test build ([test] build=)',
+          preview = function(lbl)
+            return {
+              '[test] build=',
+              '',
+              'Current: ' .. (cur_test_build ~= '' and cur_test_build or '(default build)'),
+              'Choose:  ' .. lbl,
+              '',
+              'Enter sets the build Test Map runs.',
+            }
+          end,
+          preview_title = 'Test build',
+        }, function(lbl)
+          if not lbl then return end
+          if lbl == '(default build)' then
+            return edit_value(fake_test, {})
+          end
+          edit_value(fake_test, { manifest.value(lbl) })
+        end)
+      end
+
       local items = {}
       items[#items + 1] = {
         action = 'game',
@@ -292,6 +425,14 @@ function M.open_manifest(manifest_path)
           label = 'Open wc3.local.bni',
           path = local_path,
         }
+      end
+      items[#items + 1] = {
+        action = 'test_build',
+        label = 'Choose test build… (' .. (cur_test_build ~= '' and cur_test_build or 'default') .. ')',
+      }
+      items[#items + 1] = { action = 'add_build', label = 'Add build…' }
+      if #build_sections > 0 then
+        items[#items + 1] = { action = 'remove_build', label = 'Remove build…' }
       end
       for _, row in ipairs(M.rows(settings.sections, project.settings_text(manifest_path))) do
         items[#items + 1] = row
@@ -311,6 +452,35 @@ function M.open_manifest(manifest_path)
                 'The settings are editable here one at a time; this opens the file as text.',
               }
             end
+            if it.action == 'add_build' then
+              return {
+                'Add build…',
+                '',
+                'Adds a new [build] section with a name (letters, digits, _ and -).',
+                'Its out=, script=, compatible= etc. use their defaults until edited.',
+              }
+            end
+            if it.action == 'remove_build' then
+              return {
+                'Remove build…',
+                '',
+                'Pick a [build] section and delete it from ' .. build_file .. '.',
+              }
+            end
+            if it.action == 'test_build' then
+              local lines = {
+                'Choose test build… ([test] build=)',
+                '',
+                'Current: ' .. (cur_test_build ~= '' and cur_test_build or '(default build)'),
+                '',
+                'Available named builds:',
+              }
+              if #build_names == 0 then lines[#lines + 1] = '  (none — only the default build)' end
+              for _, name in ipairs(build_names) do lines[#lines + 1] = '  ' .. name end
+              lines[#lines + 1] = ''
+              lines[#lines + 1] = 'Enter chooses the build Test Map runs.'
+              return lines
+            end
             return field_preview(it)
           end,
           preview_title = 'Project Settings',
@@ -325,6 +495,9 @@ function M.open_manifest(manifest_path)
               if written then refresh() end
             end)
           end
+          if choice.action == 'test_build' then return choose_test_build() end
+          if choice.action == 'add_build' then return add_build() end
+          if choice.action == 'remove_build' then return remove_build() end
           if choice.kind == 'field' then edit_field(choice) end
         end)
       end
