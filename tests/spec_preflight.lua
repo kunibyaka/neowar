@@ -233,6 +233,90 @@ check(breport:find('Build: script errors (1 issue(s))', 1, true) ~= nil
 check(notified('preflight: 1 error(s), 0 warning(s)'), 'preflight: failure notification')
 close_floats()
 
+-- UjAPI/AngelScript step: missing includes, stray .as, missing natives and
+-- partial UjAPI folder warnings.
+local asdir = dir .. '/asproj'
+vim.fn.mkdir(asdir .. '/src', 'p')
+local as_manifest = asdir .. '/wc3.bni'
+util.write_file(as_manifest, table.concat({
+  '[code]', 'sources=src', '',
+  '[build]', 'script=as', '',
+  '[test]', 'ujapi=1', '',
+  '[as]', 'natives=AS\\Native\\UjAPI.j', '',
+}, '\n'))
+local as_entry = asdir .. '/src/war3map.as'
+util.write_file(as_entry, '#include "missing.as"\nvoid main() {}\n')
+local as_stray = asdir .. '/src/extra.as'
+util.write_file(as_stray, 'void extra() {}\n')
+local partial_uj = dir .. '/uj_partial'
+vim.fn.mkdir(partial_uj, 'p')
+util.write_file(partial_uj .. '/UjAPI.dll', 'dll')
+require('neowar').setup({ bin = bin, lazy = true, warraft_url = false, ujapi = partial_uj })
+build_calls, tool_calls, notifications = {}, {}, {}
+project.run_wc3 = function(args)
+  _ = args
+  error('build must not run with --no-build')
+end
+local game_find_call = nil
+agent.call_tool = function(name, args, opts, cb)
+  _ = opts
+  tool_calls[#tool_calls + 1] = { name = name, args = vim.deepcopy(args) }
+  if name == 'code_check' then
+    return cb({ total = 0, problems = {} }, nil)
+  elseif name == 'game_missing' then
+    return cb({ checked = 0, missing = {} }, nil)
+  elseif name == 'game_find' then
+    game_find_call = vim.deepcopy(args)
+    return cb({ files = {
+      { path = 'AS\\Native\\UjAPI.j', found = false },
+      { path = 'Scripts\\common.ai', found = true },
+    } }, nil)
+  end
+  return cb(nil, 'unexpected ' .. name)
+end
+preflight.run({ asdir, '--no-build' })
+local aqf = vim.fn.getqflist()
+local function qf_has(pat, typ, want_file)
+  for _, it in ipairs(aqf) do
+    local f = name_of(it)
+    if (not typ or it.type == typ) and it.text:find(pat, 1, true)
+      and (not want_file or f == want_file) then return true end
+  end
+  return false
+end
+check(game_find_call and game_find_call.project == as_manifest
+  and game_find_call.names[1] == 'AS\\Native\\UjAPI.j',
+  'preflight: calls game_find for [as] natives files')
+check(qf_has('missing #include "missing.as"', 'E', as_entry),
+  'preflight: missing AS include is an error in quickfix')
+check(qf_has('not included by any war3map.as entry', 'W', as_stray),
+  'preflight: stray .as file is a warning')
+check(qf_has('no UjAPI.mpq', 'W', as_manifest)
+  and qf_has('no Modules/AngelScript.dll', 'W', as_manifest),
+  'preflight: partial UjAPI folder warnings added to quickfix')
+check(qf_has('AS\\Native\\UjAPI.j not found', 'W', as_manifest),
+  'preflight: missing AS natives file warning')
+local arep = float_text()
+check(arep:find('UjAPI/AngelScript:', 1, true) ~= nil
+  and arep:find('script=as', 1, true) ~= nil
+  and arep:find('ujapi=1', 1, true) ~= nil
+  and arep:find('1 error(s), 4 warning(s)', 1, true) ~= nil,
+  'preflight: report shows UjAPI/AngelScript step and counts: ' .. arep:gsub('\n', ' | '):sub(1, 260))
+close_floats()
+
+-- Game folder UjAPI marking.
+local game = require('neowar.game')
+local gdir = dir .. '/game_uj'
+vim.fn.mkdir(gdir .. '/Modules', 'p')
+util.write_file(gdir .. '/UjAPI.mpq', 'mpq')
+util.write_file(gdir .. '/Modules/AngelScript.dll', 'as')
+local gf = game.ujapi_flags(gdir)
+check(gf.any and gf.mpq and gf.module and not gf.dll and game.is_ujapi_folder(gdir),
+  'game: detects UjAPI files in a game folder')
+local grender = table.concat(game.format_result({ folder = gdir, version = '1.26', runs = nil }), '\n')
+check(grender:find('UjAPI: UjAPI.mpq, Modules/AngelScript.dll', 1, true) ~= nil,
+  'game: format_result shows UjAPI files')
+
 project.run_wc3 = orig_run
 agent.call_tool = orig_call
 vim.fn.delete(dir, 'rf')

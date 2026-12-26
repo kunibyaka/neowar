@@ -95,6 +95,11 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- UjAPI-aware preflight and game check: `:Wc3Preflight` adds a
+  UjAPI/AngelScript step (configuration mismatches, UjAPI files, missing
+  `#include`, stray `.as` files, `[as] natives=` lookup through
+  `game_find`); `:Wc3GameCheck` and the game picker mark folders with
+  UjAPI files.
 - AngelScript/Zinc/Lua quick fixes: `:Wc3QuickFix` lists the file's
   `QUERY.ACTIONS` quick fixes with edit preview, `:Wc3QuickFix!` applies
   all non-overlapping ones; `:Wc3Fix` on those languages opens the same

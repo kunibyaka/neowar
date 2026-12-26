@@ -401,7 +401,94 @@ function M._run(manifest_path, opts, done)
     step()
   end
 
-  -- 5. game_missing
+  -- 5. UjAPI / AngelScript checks
+  tasks[#tasks + 1] = function(next)
+    local ok_u, uj = pcall(require, 'neowar.ujapi')
+    if not ok_u then
+      report[#report + 1] = 'UjAPI/AngelScript: unavailable'
+      return next()
+    end
+    local info = uj.inspect(manifest_path)
+    local e, w = 0, 0
+    local function add_uissue(typ, file, lnum, text)
+      local added = add_qf(st, {
+        filename = file or manifest_path, lnum = lnum or 1, col = 1,
+        type = typ, text = text,
+      })
+      if added then
+        if typ == 'E' then e = e + 1 else w = w + 1 end
+      end
+    end
+    for _, warn in ipairs(info.warnings or {}) do
+      add_uissue('W', manifest_path, 1, 'UjAPI/AngelScript: ' .. tostring(warn))
+    end
+    local as_used = false
+    if info.project then
+      as_used = info.project.script_as or #info.project.as_files > 0
+        or info.project.ujapi or #info.project.as_natives > 0
+      if #info.project.as_files > 0 or info.project.script_as then
+        local model = require('neowar.asincludes').model(root, manifest_path)
+        for _, rec in pairs(model.records or {}) do
+          if rec.status == 'stray' then
+            add_uissue('W', rec.abs, 1,
+              'AngelScript: file is not included by any war3map.as entry')
+          end
+          for _, inc in ipairs(rec.includes or {}) do
+            if inc.missing then
+              add_uissue('E', rec.abs, inc.line,
+                ('AngelScript: missing #include "%s"'):format(tostring(inc.name)))
+            end
+          end
+        end
+        if info.project.script_as and #info.project.entries == 0
+          and #info.project.as_files == 0 then
+          add_uissue('E', manifest_path, 1,
+            'AngelScript: [build] script=as but no war3map.as entry was found')
+        end
+      end
+    end
+    local names = (info.project and info.project.as_natives) or {}
+    if #names == 0 then names = { 'Scripts\\common.j', 'Scripts\\common.ai' } end
+    local function finish_u()
+      local parts = {}
+      if info.found then parts[#parts + 1] = 'UjAPI ' .. info.found end
+      if info.project then
+        if info.project.script_as then parts[#parts + 1] = 'script=as' end
+        if info.project.ujapi then parts[#parts + 1] = 'ujapi=1' end
+        if #info.project.as_files > 0 then
+          parts[#parts + 1] = ('%d .as file(s), %d entry(ies)'):format(
+            #info.project.as_files, #info.project.entries)
+        end
+      end
+      if not as_used and not info.found then parts[#parts + 1] = 'not used' end
+      local line = 'UjAPI/AngelScript: ' .. (#parts > 0 and table.concat(parts, '; ') or 'not configured')
+      if e + w > 0 then
+        line = line .. ('; %d error(s), %d warning(s)'):format(e, w)
+      end
+      report[#report + 1] = line
+      next()
+    end
+    if as_used then
+      agent.call_tool('game_find', { project = manifest_path, names = names },
+        { cwd = root }, function(res, ferr)
+          if ferr then
+            st.notes[#st.notes + 1] = 'game_find (AS natives): ' .. first_line(ferr)
+          elseif type(res) == 'table' and type(res.files) == 'table' then
+            for _, f in ipairs(res.files) do
+              if type(f) == 'table' and f.path and f.found == false then
+                add_uissue('W', manifest_path, 1,
+                  ('AngelScript natives: %s not found'):format(tostring(f.path)))
+              end
+            end
+          end
+          finish_u()
+        end)
+    else
+      finish_u()
+    end
+  end
+
+  -- 6. game_missing
   tasks[#tasks + 1] = function(next)
     agent.call_tool('game_missing', { project = manifest_path }, { cwd = root }, function(res, err)
       if err then

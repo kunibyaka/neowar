@@ -104,7 +104,7 @@ COMMANDS					*neowar-commands*
 :Wc3SwitchToAngelScript [project]  Switch a project to AngelScript/UjAPI
 :Wc3Ujapi [project]		UjAPI/AngelScript status (folder, files, project config, warnings)
 :Wc3UjapiInstall [folder]	Copy UjAPI files into ~/.wc3/ujapi
-:Wc3Preflight [--no-build] [--build=name] [--errors] [project]  Pre-test check: build + code + objects + SLK + assets -> quickfix/report
+:Wc3Preflight [--no-build] [--build=name] [--errors] [project]  Pre-test check: build + code + objects + SLK + UjAPI/AS + assets -> quickfix/report
 :Wc3MissingAssets [project]	Missing asset audit (game_missing; quickfix + picker)
 :Wc3AssetAudit [project]	Alias for :Wc3MissingAssets
 :Wc3ImageEdit [file] [options]	Interactive image editor (trim/square/rotate/flip/resize/crop)
@@ -170,7 +170,7 @@ COMMANDS					*neowar-commands*
 :Wc3RefactorInline		Inline a JASS local, call or function
 :Wc3Transitions [name] [lang]	Pick a screen transition; insert its script
 :Wc3TransitionsLast [lang]	The last transition, with its kept settings
-:Wc3GameCheck [folder...]	Check game folders (wc3 game)
+:Wc3GameCheck [folder...]	Check game folders (wc3 game) (marks UjAPI)
 :Wc3AngelScript [map|folder]	A map's own AngelScript (wc3 angelscript)
 :Wc3CheckWE [opts] [maps...]	Compare with World Editor's save (wc3 check-we)
 :Wc3Assets [project]		Download the project's assets (wc3 assets)

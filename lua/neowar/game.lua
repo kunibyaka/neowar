@@ -91,6 +91,25 @@ function M.version_of(c)
   return tostring(version)
 end
 
+--- UjAPI marker files in `folder`: `{dll=, mpq=, module=, any=}`.
+function M.ujapi_flags(folder)
+  local function file(rel)
+    local st = vim.uv.fs_stat(util.join(folder, rel))
+    return st ~= nil and st.type == 'file'
+  end
+  local f = {
+    dll = file('UjAPI.dll'),
+    mpq = file('UjAPI.mpq'),
+    module = file('Modules/AngelScript.dll'),
+  }
+  f.any = f.dll or f.mpq or f.module
+  return f
+end
+
+function M.is_ujapi_folder(folder)
+  return folder and M.ujapi_flags(folder).any or false
+end
+
 --- One checked folder as the lines a float/preview shows.
 function M.format_result(c)
   local lines = {}
@@ -105,6 +124,14 @@ function M.format_result(c)
     lines[#lines + 1] = '  Test Map: ' .. tostring(c.runs)
   else
     lines[#lines + 1] = '  Test Map: ok'
+  end
+  local uj = M.ujapi_flags(c.folder)
+  if uj.any then
+    local files = {}
+    if uj.dll then files[#files + 1] = 'UjAPI.dll' end
+    if uj.mpq then files[#files + 1] = 'UjAPI.mpq' end
+    if uj.module then files[#files + 1] = 'Modules/AngelScript.dll' end
+    lines[#lines + 1] = '  UjAPI: ' .. table.concat(files, ', ')
   end
   return lines
 end
@@ -176,7 +203,8 @@ function M.pick(opts, cb)
       if c.unchecked then
         label = '📁 ' .. tostring(c.folder or '')
       else
-        label = ('📁 %s — %s  %s'):format(util.basename(c.folder or ''), M.version_of(c),
+        label = ('📁 %s — %s%s  %s'):format(util.basename(c.folder or ''), M.version_of(c),
+          M.is_ujapi_folder(c.folder) and ' [UjAPI]' or '',
           tostring(c.folder or ''))
       end
       items[#items + 1] = { label = label, game = c.folder, check = c }

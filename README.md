@@ -155,8 +155,10 @@ Classic (1.26a) game folder:
   `:Wc3ProjectInfo` and `:Wc3Status` show UjAPI state,
   `:Wc3Preflight [--no-build] [--build=name] [--errors] [project]`
   (pre-test check: build, `code_check`, `obj_check` on map object data,
-  `slk_lint` on project `.slk` files and `game_missing`; everything in
-  one quickfix list plus a per-step report float),
+  `slk_lint` on project `.slk` files, UjAPI/AngelScript checks
+  (`script=as`/`ujapi` mismatch, UjAPI files, missing `#include`, stray
+  `.as`, missing `[as] natives=` files) and `game_missing`; everything
+  in one quickfix list plus a per-step report float),
   `:Wc3MissingAssets` / `:Wc3AssetAudit` (missing asset audit via
   `game_missing`: paths the map's objects, sounds and script name that
   neither the map nor the game have; quickfix entries and a picker
@@ -231,7 +233,8 @@ Classic (1.26a) game folder:
   preview its description/parameters, set time/parameters, insert the
   generated JASS/Zinc script), `:Wc3TransitionsLast` (the last one with
   its kept time and parameters),
-  `:Wc3GameCheck`, `:Wc3AngelScript`, `:Wc3CheckWE`, `:Wc3Assets`,
+  `:Wc3GameCheck` (game-folder check; marks folders carrying UjAPI files),
+  `:Wc3AngelScript`, `:Wc3CheckWE`, `:Wc3Assets`,
   `:Wc3AssetAdd`, `:Wc3McpInstall`, `:Wc3Tool`, `:Wc3TakeCodeOut [map]`
   (`wc3 tool wct_extract`: pick custom script/custom-text triggers into
   `[code] sources=`, map backed up), `:Wc3TriggerSearch [query]` (search
