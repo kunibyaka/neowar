@@ -147,6 +147,10 @@ local function register_commands()
     { nargs = '?', complete = 'file', desc = "neowar: open the file's folder in the OS file manager" })
   cmd('Wc3NewProject', function(a) commands.new_project(path_arg(a)) end,
     { nargs = '?', complete = 'dir', desc = 'neowar: new project in a folder' })
+  cmd('Wc3NewAngelScriptProject', function(a) commands.new_angel_script_project(path_arg(a)) end,
+    { nargs = '?', complete = 'dir', desc = 'neowar: new AngelScript/UjAPI project (script=as, ujapi=1, war3map.as)' })
+  cmd('Wc3SwitchToAngelScript', function(a) commands.switch_to_angel_script(first_arg(a)) end,
+    { nargs = '?', complete = 'file', desc = 'neowar: switch a project to AngelScript/UjAPI (script=as, ujapi=1)' })
   cmd('Wc3NewProjectFromMap', function(a) commands.new_project_from_map(path_arg(a)) end,
     { nargs = '?', complete = 'file', desc = 'neowar: new project from a .w3x/.w3m' })
   cmd('Wc3Ujapi', function(a) commands.ujapi(a.fargs) end,

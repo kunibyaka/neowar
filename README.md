@@ -133,6 +133,11 @@ Classic (1.26a) game folder:
   `wc3 tool doo_list`: name from the game's files, id, owner/position,
   detail preview; Enter opens the decoded `war3mapUnits.doo` /
   `war3map.doo` at that section),
+  `:Wc3NewAngelScriptProject [folder]` (new project with `[build]
+  script=as`, `[test] ujapi=1`, `root/` and a `src/war3map.as`
+  template), `:Wc3SwitchToAngelScript [project]` (sets `script=as` on
+  every build, `[test] ujapi=1`, creates `war3map.as` when no entry
+  exists; respects `wc3.local.bni` section overrides),
   `:Wc3Ujapi [project]` (UjAPI/AngelScript status: resolved UjAPI
   folder and its `UjAPI.dll`/`UjAPI.mpq`/`Modules/AngelScript.dll`,
   candidates `$WC3_UJAPI` / `<plugin>/ujapi` / `~/.wc3/ujapi` /

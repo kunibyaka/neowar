@@ -95,6 +95,10 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- AngelScript/UjAPI projects: `:Wc3NewAngelScriptProject [folder]`
+  creates a project with `script=as`, `[test] ujapi=1` and
+  `src/war3map.as`; `:Wc3SwitchToAngelScript [project]` switches an
+  existing project's builds/tests and creates `war3map.as` when missing.
 - UjAPI/AngelScript status: `:Wc3Ujapi [project]` reports the resolved
   UjAPI folder (`config.ujapi`, `$WC3_UJAPI`, `<plugin>/ujapi`,
   `~/.wc3/ujapi`), required files, project `script=as`/`ujapi`/natives

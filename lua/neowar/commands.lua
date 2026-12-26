@@ -2052,6 +2052,157 @@ function M.new_project(arg)
   vim.ui.input({ prompt = "The new project's folder: ", default = vim.uv.cwd() .. '/' }, make)
 end
 
+local AS_SCRIPT_TEMPLATE = table.concat({
+  '// AngelScript map script (UjAPI): config() runs before main().',
+  '// Include project files with: #include "Scripts\\name.as"',
+  '',
+  'void config() {',
+  '}',
+  '',
+  'void main() {',
+  '}',
+  '',
+}, '\n')
+
+--- Write `key=raw` into every `[section]` of its settings file (the
+--- local file when it replaces that section), adding the section when
+--- absent. Returns changed_boolean, target|nil, err|nil.
+local function set_settings_section(manifest_path, section, key, raw)
+  local target = project.file_for(manifest_path, section)
+  local old = project.text_of(target)
+  local count = 0
+  for _, sec in ipairs(manifest.parse(old)) do
+    if sec.name == section then count = count + 1 end
+  end
+  local text = old
+  if count == 0 then
+    text = manifest.set(text, section, key, { raw })
+  else
+    for i = 0, count - 1 do
+      text = manifest.set(text, section, key, { raw }, i)
+    end
+  end
+  if text == old then return false, target end
+  local ok, err = project.write_settings(target, text)
+  if not ok then return nil, target, err end
+  return true, target
+end
+
+local function first_entry_dir(root, text)
+  local function trim(s) return (s or ''):match('^%s*(.-)%s*$') end
+  local candidates = {}
+  for _, raw in ipairs(manifest.get(text, 'code', 'sources')) do
+    local value = manifest.unvalue(raw)
+    for part in (value .. ','):gmatch('([^,]*),') do
+      part = trim(part)
+      if part ~= '' then
+        local prefix = part:match('^([^%*%?]*)') or ''
+        prefix = prefix:gsub('[/\\]+$', '')
+        if prefix ~= '' then
+          local p = prefix
+          if p:sub(1, 1) ~= '/' and not p:match('^%a:') then p = util.join(root, p) end
+          p = vim.fs.normalize(p)
+          local st = vim.uv.fs_stat(p)
+          if st and st.type == 'directory' then return p end
+          candidates[#candidates + 1] = p
+        end
+      end
+    end
+  end
+  local mroots = manifest.get(text, 'map', 'root')
+  for i = #mroots, 1, -1 do
+    local v = manifest.unvalue(mroots[i])
+    if v ~= '' then
+      local p = v
+      if p:sub(1, 1) ~= '/' and not p:match('^%a:') then p = util.join(root, p) end
+      p = vim.fs.normalize(p)
+      local st = vim.uv.fs_stat(p)
+      if st and st.type == 'directory' then return p end
+    end
+  end
+  if candidates[1] then return candidates[1] end
+  return root
+end
+
+--- `:Wc3NewAngelScriptProject [folder]`: new project with script=as and
+--- `[test] ujapi=1` and an entry src/war3map.as.
+function M.new_angel_script_project(arg)
+  local folder = arg and arg.path ~= '' and arg.path or nil
+  local function make(the_folder)
+    if not the_folder or the_folder == '' then return end
+    the_folder = vim.fn.expand(the_folder)
+    local existing = util.join(the_folder, 'wc3.bni')
+    if vim.uv.fs_stat(existing) then
+      util.notify(the_folder .. ' is a project already: its wc3.bni opened.')
+      vim.cmd.edit(vim.fn.fnameescape(existing))
+      return
+    end
+    ask_game(function(game, cancelled)
+      if cancelled then return end
+      vim.fn.mkdir(util.join(the_folder, ROOT), 'p')
+      vim.fn.mkdir(util.join(the_folder, 'src'), 'p')
+      local o = { roots = { ROOT }, code = 'src', angelscript = true }
+      local own = write_new_settings(the_folder, game, o)
+      util.write_file(util.join(the_folder, 'src', 'war3map.as'), AS_SCRIPT_TEMPLATE)
+      gitignore(the_folder, IGNORED)
+      local manifest_path = util.join(the_folder, 'wc3.bni')
+      vim.cmd.edit(vim.fn.fnameescape(manifest_path))
+      util.info('WC3: AngelScript/UjAPI project made in ' .. the_folder
+        .. (game and '' or ' (no game yet: set game= in wc3.bni)')
+        .. (own and ' (your game folder in wc3.local.bni)' or ''))
+      if not require('neowar.ujapi').find_folder() then
+        util.notify('WC3: no UjAPI folder found; :Wc3Ujapi shows status, :Wc3UjapiInstall copies it.',
+          vim.log.levels.WARN)
+      end
+    end)
+  end
+  if folder then return make(folder) end
+  vim.ui.input({ prompt = "The new project's folder: ", default = vim.uv.cwd() .. '/' }, make)
+end
+
+--- `:Wc3SwitchToAngelScript [project]`: set script=as on every build,
+--- [test] ujapi=1, and create war3map.as when no entry exists.
+function M.switch_to_angel_script(arg)
+  local arg_path = nil
+  if type(arg) == 'table' then arg_path = arg.path elseif type(arg) == 'string' then arg_path = arg end
+  if arg_path == '' then arg_path = nil end
+  project.pick_manifest(arg_path, 'Switch which project to AngelScript/UjAPI?', function(manifest_path)
+    if not manifest_path then return end
+    local root = util.dirname(manifest_path)
+    local changed = {}
+    local ok, target, err = set_settings_section(manifest_path, 'build', 'script', 'as')
+    if ok == nil then return util.error('WC3: switch to AngelScript: ' .. tostring(err)) end
+    if ok then changed[#changed + 1] = 'build script=as (' .. util.basename(target) .. ')' end
+    ok, target, err = set_settings_section(manifest_path, 'test', 'ujapi', '1')
+    if ok == nil then return util.error('WC3: switch to AngelScript: ' .. tostring(err)) end
+    if ok then changed[#changed + 1] = '[test] ujapi=1 (' .. util.basename(target) .. ')' end
+    local info = require('neowar.ujapi').inspect(manifest_path)
+    local created = nil
+    if #info.project.entries == 0 then
+      local dir = first_entry_dir(root, project.settings_text(manifest_path))
+      vim.fn.mkdir(dir, 'p')
+      local entry = util.join(dir, 'war3map.as')
+      if not vim.uv.fs_stat(entry) then
+        local wok = util.write_file(entry, AS_SCRIPT_TEMPLATE)
+        if wok then
+          created = entry
+          changed[#changed + 1] = 'created ' .. util.basename(entry) .. ' (' .. dir .. ')'
+        end
+      end
+    end
+    if #changed == 0 then
+      util.info('WC3: ' .. root .. ' is already set up for AngelScript/UjAPI.')
+    else
+      util.info('WC3: switched ' .. root .. ' to AngelScript/UjAPI: ' .. table.concat(changed, '; '))
+    end
+    if not require('neowar.ujapi').find_folder() then
+      util.notify('WC3: no UjAPI folder found; :Wc3Ujapi shows status, :Wc3UjapiInstall copies it.',
+        vim.log.levels.WARN)
+    end
+    return { manifest = manifest_path, changed = changed, created = created }
+  end)
+end
+
 local function back_up(project_dir, map)
   local dir = util.join(project_dir, BACKUP)
   vim.fn.mkdir(dir, 'p')

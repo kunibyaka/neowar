@@ -202,4 +202,5 @@ run_spec spec_icons.lua
 run_spec spec_audit.lua
 run_spec spec_preflight.lua
 run_spec spec_ujapi.lua
+run_spec spec_asproject.lua
 echo "all specs passed"
