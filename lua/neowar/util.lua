@@ -303,6 +303,12 @@ function M.terminal_window(cmd, opts)
     cwd = opts.cwd,
     on_exit = function(_, code)
       vim.schedule(function()
+        -- A terminal left in Terminal-Job mode after its job ended wipes
+        -- itself on the next key; leave it in Terminal-Normal mode.
+        if vim.api.nvim_win_is_valid(win)
+          and vim.api.nvim_get_current_win() == win then
+          pcall(vim.cmd, 'stopinsert')
+        end
         if opts.on_exit then pcall(opts.on_exit, code or -1, rec) end
         if rec.stopped then
           close()
