@@ -69,10 +69,13 @@
 - `:Wc3Help` shows a contextual cheatsheet for the current buffer
   (trigger/AI/object/SLK editor keys, code/project/map commands and any
   described buffer-local mappings).
-- `:Wc3Grep [query]` searches the project's text files (code, `.trg`,
-  `.wts`, `.bni`, map root text; skips hidden dirs, `build/`, `.wc3/`,
-  `ujapi/`), case-insensitively, with context preview and jump to the
-  match; loaded buffers' unsaved edits are searched.
+- `:Wc3Grep [options] [query]` searches the project's text files (code,
+  `.trg`, `.wts`, `.bni`, map root text; skips hidden dirs, `build/`,
+  `.wc3/`, `ujapi/`) and the text members of map-root `.w3x`/`.w3m`
+  archives (`war3map.j`, `war3map.wts`, `Scripts\...`), with context
+  preview and jump to the match; loaded buffers' unsaved edits are
+  searched. Options: `--regex` (Vim regex), `--ext=j,trg` (extension
+  filter), `--no-archives` (disk files only).
 - `:Wc3Wts [map-or-wts] [query]` lists a map's `war3map.wts` strings
   (`wc3 tool wts_list`) with number, comment/origin and text preview, and
   opens the `.wts` at the picked string's `STRING` line. Its `Edit a

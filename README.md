@@ -72,10 +72,13 @@ Classic (1.26a) game folder:
   Enter opens the `.wts` at its `STRING` line; the `Edit a string
   (wts_set)…` action opens a small editor buffer where `:w` saves via
   `wts_set`),
-  `:Wc3Grep [query]` (case-insensitive literal search over project text
-  files: code, `.trg`, `.wts`, `.bni`, map root text; preview with
-  context and Enter jumps to file/line/column; loaded buffers searched with
-  unsaved edits),
+  `:Wc3Grep [options] [query]` (case-insensitive literal search over
+  project text files: code, `.trg`, `.wts`, `.bni`, map root text —
+  plus map-root `.w3x`/`.w3m` text members like `war3map.j`,
+  `war3map.wts`, `Scripts\...`; options `--regex` (Vim regex,
+  case-insensitive very-magic by default), `--ext=j,trg` (only those
+  extensions), `--no-archives`; preview with context and Enter jumps to
+  file/line/column; loaded buffers searched with unsaved edits),
   `:Wc3JassState [seconds]` (build then run the map's script on
   wc3-run's VM without the game; JSON state in a `wc3state://` buffer),
   `:Wc3GamePlay [file]` (play a `.scenario` in the game out of sight via

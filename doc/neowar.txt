@@ -56,7 +56,7 @@ COMMANDS					*neowar-commands*
 :Wc3Diagnostics [errors|warnings|all]	Project diagnostics picker (preview, quickfix, fixes)
 :Wc3Help			Contextual keys and commands for the current buffer
 :Wc3Wts [map-or-wts] [query]	Pick a war3map.wts string; open its STRING line
-:Wc3Grep [query]		Search project text files (preview + jump)
+:Wc3Grep [--regex] [--ext=...] [--no-archives] [query]  Search project text + map archives (preview + jump)
 :Wc3JassState [seconds]		Run the map's script without the game (jass_state)
 :Wc3GamePlay [file]		Play a .scenario out of sight (game_play)
 :Wc3ProjectInfo			Project/Test Map state float

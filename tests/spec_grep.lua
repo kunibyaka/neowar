@@ -103,6 +103,25 @@ local pv = table.concat(grep.preview(matches[1]), '\n')
 check(pv:find('function main', 1, true) ~= nil or pv:find('Needle', 1, true) ~= nil,
   'preview: shows surrounding context')
 
+-- Regex and extension filters.
+local rx = grep.search(dir, 'needle\\s+second', { regex = true })
+check(#rx == 1 and rx[1].lnum == 3 and rx[1].text:find('needle second', 1, true) ~= nil,
+  'regex: needle\\s+second matches line 3 (got ' .. #rx .. ')')
+local trg_only = grep.search(dir, 'needle', { exts = { trg = true } })
+check(#trg_only == 2 and trg_only[1].file == trig and trg_only[2].file == trig,
+  'ext filter: only .trg files searched (got ' .. #trg_only .. ')')
+local o, q = grep._parse_args({ '--regex', '--ext=j,trg', '--no-archives', 'foo', 'bar' })
+check(o.regex and o.no_archives and o.exts and o.exts.j and o.exts.trg
+  and not o.exts.wts and q == 'foo bar',
+  'parse_args: regex, --ext=, --no-archives and rest query')
+local bad = grep.search(dir, 'foo(', { regex = true })
+check(bad == nil, 'regex: invalid pattern returns nil')
+notifications = {}
+select_log = {}
+grep.open('--regex foo(')
+check(notified('invalid regex'), 'regex: invalid pattern reported')
+check(#select_log == 0, 'regex: no picker for invalid pattern')
+
 -- Unsaved buffer edits are searched.
 vim.api.nvim_buf_set_lines(0, -1, -1, false, { '// fresh needle from buffer' })
 local matches2 = grep.search(dir, 'from buffer')
@@ -140,6 +159,38 @@ select_choice = 'war3map.wts'
 grep.open(nil)
 check(#select_log == 1 and #(select_log[1].items or {}) == 1,
   'grep: no argument prompts for the query')
+
+-- Search inside a .w3x map root archive (needs the sample map + server).
+local sample = os.getenv('NEOWAR_TEST_MAP')
+if sample and vim.uv.fs_stat(sample) then
+  local act = dir .. '/act.w3x'
+  util.write_file(act, assert(util.read_file(sample), 'cannot read sample map'))
+  local bni = util.read_file(dir .. '/wc3.bni') or ''
+  util.write_file(dir .. '/wc3.bni', bni .. 'root=act.w3x\n')
+  vim.cmd.edit(vim.fn.fnameescape(main))
+  local am, atrunc, anotes = grep.search(dir, 'librehub', { archives = { act } })
+  check(am ~= nil and not atrunc, 'archive: search ran')
+  check(am and #am >= 1 and am[1].archive == act and am[1].inner == 'war3map.wts'
+    and am[1].rel:find('act.w3x', 1, true) ~= nil,
+    'archive: finds librehub in war3map.wts inside the map')
+  if am and am[1] then
+    local apv = table.concat(grep.preview(am[1]), '\n')
+    check(apv:find('librehub', 1, true) ~= nil,
+      'archive: preview includes the map string')
+  end
+  check(#anotes == 0 or type(anotes) == 'table', 'archive: notes returned')
+  local noarch = grep.search(dir, 'librehub', {})
+  check(#noarch == 0, 'archive: not searched when archives list is empty')
+  select_log, select_choice = {}, 'war3map.wts'
+  grep.open('librehub')
+  check(#select_log == 1 and #(select_log[1].items or {}) >= 1,
+    'archive: :Wc3Grep finds the map archive by default')
+  check(vim.api.nvim_buf_get_name(0):sub(1, 9) == 'wc3map://'
+    and vim.api.nvim_buf_get_name(0):sub(-12) == '/war3map.wts',
+    'archive: Enter opens the map member (got ' .. vim.api.nvim_buf_get_name(0) .. ')')
+else
+  io.write('skip: archive search checks (NEOWAR_TEST_MAP unset)\n')
+end
 
 vim.fn.delete(dir, 'rf')
 finish()
