@@ -381,7 +381,7 @@ function M.test_map(arg)
       -- the game then runs in its own floating terminal.
       local job = { stopped = false }
       job.handle = vim.system({ bin, 'test', '--project', root, '--no-start' }, {
-        cwd = root, text = true,
+        cwd = root, text = true, env = project.ujapi_env(),
       }, function(result)
         vim.schedule(function()
           if running_job == job then running_job = nil end

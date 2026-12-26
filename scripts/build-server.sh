@@ -53,4 +53,16 @@ cp wc3-rs/cli/target/release/wc3 "$PLUGIN_ROOT/bin/wc3"
 cp wc3-rs/server/target/release/wc3-server "$PLUGIN_ROOT/bin/wc3-server" 2>/dev/null || true
 chmod +x "$PLUGIN_ROOT/bin/wc3" "$PLUGIN_ROOT/bin/wc3-server" 2>/dev/null || true
 echo "installed: $PLUGIN_ROOT/bin/wc3"
+
+# UjAPI (for [test] ujapi=1 / AngelScript maps) is looked up beside bin/
+# as in the VS Code extension: copy it from WC3_UJAPI or ~/.wc3/ujapi.
+if [ ! -f "$PLUGIN_ROOT/ujapi/UjAPI.dll" ]; then
+  for src in "${WC3_UJAPI:-}" "${HOME:-}/.wc3/ujapi"; do
+    if [ -n "$src" ] && [ -f "$src/UjAPI.dll" ]; then
+      cp -R "$src" "$PLUGIN_ROOT/ujapi"
+      echo "copied ujapi from $src"
+      break
+    fi
+  done
+fi
 "$PLUGIN_ROOT/bin/wc3" version || true

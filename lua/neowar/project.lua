@@ -115,8 +115,38 @@ function M.save_files(root)
   end
 end
 
+--- UjAPI folder for `[test] ujapi=1` / AngelScript maps: `$WC3_UJAPI`,
+--- `<plugin>/ujapi` (beside `bin/`, as the VS Code extension ships it),
+--- else `~/.wc3/ujapi` (`wc3 install`'s copy). `{WC3_UJAPI = dir}` or nil.
+function M.ujapi_env()
+  local dirs = {}
+  local function add(d)
+    if type(d) == 'string' and d ~= '' then dirs[#dirs + 1] = d end
+  end
+  add(vim.env.WC3_UJAPI)
+  local ok, server = pcall(require, 'neowar.server')
+  if ok and server.plugin_root then add(util.join(server.plugin_root(), 'ujapi')) end
+  if vim.env.HOME and vim.env.HOME ~= '' then
+    add(util.join(vim.env.HOME, '.wc3', 'ujapi'))
+  end
+  for _, d in ipairs(dirs) do
+    if vim.uv.fs_stat(util.join(d, 'UjAPI.dll')) then
+      return { WC3_UJAPI = d }
+    end
+  end
+  return nil
+end
+
+local function cli_env(extra)
+  local env = M.ujapi_env()
+  if extra and next(extra) ~= nil then
+    env = vim.tbl_extend('force', env or {}, extra)
+  end
+  return env ~= nil and next(env) ~= nil and env or nil
+end
+
 --- Run the `wc3` CLI to its end. `cb({code=integer, out=string, err=string})`
---- (code -1: it didn't start). `opts`: {cwd, input, bin, on_out, on_err}.
+--- (code -1: it didn't start). `opts`: {cwd, input, bin, env, on_out, on_err}.
 function M.run_wc3(args, opts, cb)
   opts = opts or {}
   local bin = opts.bin
@@ -131,6 +161,7 @@ function M.run_wc3(args, opts, cb)
     cwd = opts.cwd,
     stdin = opts.input,
     text = true,
+    env = cli_env(opts.env),
   }, function(result)
     vim.schedule(function()
       cb({
@@ -162,6 +193,7 @@ function M.run_wc3_sync(args, opts)
       cwd = opts.cwd,
       stdin = opts.input,
       text = true,
+      env = cli_env(opts.env),
     }):wait(opts.timeout or 10000)
   end)
   if not ok or type(res) ~= 'table' then
