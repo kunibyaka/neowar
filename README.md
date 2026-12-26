@@ -133,6 +133,11 @@ Classic (1.26a) game folder:
   `wc3 tool doo_list`: name from the game's files, id, owner/position,
   detail preview; Enter opens the decoded `war3mapUnits.doo` /
   `war3map.doo` at that section),
+  `:Wc3Regions [--map=..] [query]`, `:Wc3Cameras`, `:Wc3Sounds`,
+  `:Wc3Imports`, `:Wc3MinimapIcons` (the map's `war3map.w3r/w3c/w3s/imp/mmp`
+  entries through `w3r_list`/`w3c_list`/`w3s_list`/`imp_list`/`mmp_list`,
+  with detail previews and Enter opening the decoded file at the
+  entry's section/line),
   `:Wc3MapNewFile`, `:Wc3MapRenameFile`, `:Wc3MapDeleteFile`, `:Wc3MapImportFile`,
   `:Wc3Maps`, `:Wc3PickProject`, `:Wc3PickBuild`, `:Wc3Pick` (a picker over
   every `:Wc3*` command with its description), `:Wc3PickMap`, `:Wc3PickObject`,

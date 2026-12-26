@@ -93,7 +93,8 @@ local MAP_CMDS = {
   'Wc3TestMap', 'Wc3TakeCodeOut', 'Wc3Wts', 'Wc3MapInfo',
   'Wc3MapFiles', 'Wc3MapToFolder', 'Wc3MapRestoreNames',
   'Wc3MapNewFile', 'Wc3MapRenameFile', 'Wc3MapDeleteFile',
-  'Wc3MapImportFile', 'Wc3Units', 'Wc3Doodads', 'Wc3Grep',
+  'Wc3MapImportFile', 'Wc3Units', 'Wc3Doodads', 'Wc3Regions',
+  'Wc3Cameras', 'Wc3Sounds', 'Wc3Imports', 'Wc3MinimapIcons', 'Wc3Grep',
 }
 
 local OBJ_CMDS = {

@@ -2793,6 +2793,13 @@ end
 function M.units(args) return require('neowar.placement').units(args) end
 function M.doodads(args) return require('neowar.placement').doodads(args) end
 
+-- Map metadata pickers (delegate; mapmeta.lua).
+function M.regions(args) return require('neowar.mapmeta').regions(args) end
+function M.cameras(args) return require('neowar.mapmeta').cameras(args) end
+function M.sounds(args) return require('neowar.mapmeta').sounds(args) end
+function M.imports(args) return require('neowar.mapmeta').imports(args) end
+function M.minimap_icons(args) return require('neowar.mapmeta').minimap_icons(args) end
+
 -- Object browser + rawcode info (delegate; objbrowser.lua).
 function M.object_browser(arg) require('neowar.objbrowser').open(arg) end
 function M.object_diff(args) return require('neowar.objtools').diff(args) end

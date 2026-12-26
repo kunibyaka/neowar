@@ -150,6 +150,16 @@ local function register_commands()
     { nargs = '*', desc = 'neowar: placed units picker (war3mapUnits.doo; filters/query)' })
   cmd('Wc3Doodads', function(a) commands.doodads(a.fargs) end,
     { nargs = '*', desc = 'neowar: placed doodads picker (war3map.doo; filters/query)' })
+  cmd('Wc3Regions', function(a) commands.regions(a.fargs) end,
+    { nargs = '*', desc = 'neowar: map regions picker (war3map.w3r; query)' })
+  cmd('Wc3Cameras', function(a) commands.cameras(a.fargs) end,
+    { nargs = '*', desc = 'neowar: map cameras picker (war3map.w3c; query)' })
+  cmd('Wc3Sounds', function(a) commands.sounds(a.fargs) end,
+    { nargs = '*', desc = 'neowar: map sounds picker (war3map.w3s; query)' })
+  cmd('Wc3Imports', function(a) commands.imports(a.fargs) end,
+    { nargs = '*', desc = 'neowar: map imports picker (war3map.imp; query)' })
+  cmd('Wc3MinimapIcons', function(a) commands.minimap_icons(a.fargs) end,
+    { nargs = '*', desc = 'neowar: minimap icons picker (war3map.mmp; query)' })
   cmd('Wc3MapNewFile', function(a) commands.map_new_file(a.args ~= '' and a.args or nil) end,
     { nargs = '?', desc = 'neowar: create a new file inside a map' })
   cmd('Wc3MapRenameFile', function(a) commands.map_rename_file(a.args ~= '' and a.args or nil) end,

@@ -95,6 +95,9 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- Map metadata pickers: `:Wc3Regions`, `:Wc3Cameras`, `:Wc3Sounds`,
+  `:Wc3Imports` and `:Wc3MinimapIcons` list the map's metadata files
+  with previews and open the decoded file at the picked section/line.
 - Placed things pickers: `:Wc3Units` and `:Wc3Doodads` list a map's
   units/start locations and doodads via `doo_list` (game names, owner,
   position, hp/flags preview; `--id=`, `--player=`, `--rect=`,
