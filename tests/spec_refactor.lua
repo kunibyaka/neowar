@@ -141,22 +141,75 @@ enter_after_end(as_buf)
 check(#lines(as_buf) == 4 and lines(as_buf)[3] == '' and lines(as_buf)[4] == '}',
   'close: AngelScript plain Enter is normal')
 
--- A multi-line mapping's expansion (auto-pair's `{` Enter) is left as is.
+-- A multi-line auto-pair expansion (Enter between `{}`): its split is
+-- kept, but the inside is indented one unit and the `}` at the opener's
+-- indent (the languages have no indent script of their own).
 local pair_buf = new_scratch('pair.as', 'angelscript', {
+  'class Spell {',
+  '    Spell(int test){ ',
+  '}',
+})
+canned = {}
+local pair_line = lines(pair_buf)[2]
+vim.api.nvim_win_set_cursor(0, { 2, #pair_line - 1 })
+refactor.record_enter(pair_buf)
+vim.api.nvim_buf_set_lines(pair_buf, 1, 2, false, {
+  '    Spell(int test){', '    ', '    }',
+})
+vim.api.nvim_win_set_cursor(0, { 3, 4 })
+refactor.complete_enter(pair_buf)
+check(#lines(pair_buf) == 5 and lines(pair_buf)[2] == '    Spell(int test){',
+  'close: auto-pair split kept')
+check(lines(pair_buf)[3] == '        ', 'close: auto-pair inside indented one unit')
+check(lines(pair_buf)[4] == '    }', 'close: auto-pair closer at opener indent')
+check(vim.api.nvim_win_get_cursor(0)[1] == 3, 'close: auto-pair cursor inside')
+
+-- Indentation of openers whose closer is already further down (close
+-- answers nothing, yet Enter should go one unit in): JASS/vJASS, Zinc,
+-- AngelScript.
+local ex_j = new_scratch('exist.j', 'jass', {
+  'function a takes nothing returns nothing',
+  '    call Foo()',
+  'endfunction',
+})
+canned = nil
+vim.api.nvim_win_set_cursor(0, { 1, 0 })
+enter_after_end(ex_j)
+check(lines(ex_j)[2] == '    ', 'indent: JASS function opener with closer below')
+check(lines(ex_j)[3] == '    call Foo()', 'indent: JASS following line intact')
+
+local ex_as = new_scratch('exist.as', 'angelscript', {
   'class Spell {',
   '    void use(){}',
   '}',
 })
-canned = { closer = '}', at = vim.NIL }
+canned = nil
+vim.api.nvim_win_set_cursor(0, { 1, 0 })
+enter_after_end(ex_as)
+check(lines(ex_as)[2] == '    ', 'indent: AngelScript class brace with closer below')
+
+local ex_zn = new_scratch('exist.zn', 'zinc', {
+  'library Foo {',
+  '    function bar() {',
+  '    }',
+  '}',
+})
+canned = nil
 vim.api.nvim_win_set_cursor(0, { 2, 0 })
-refactor.record_enter(pair_buf)
-vim.api.nvim_buf_set_lines(pair_buf, 1, 2, false, { '    void use(){', '        ', '    }' })
-refactor.complete_enter(pair_buf)
-check(#lines(pair_buf) == 5 and lines(pair_buf)[3] == '        '
-  and lines(pair_buf)[4] == '    }', 'close: multi-line expansion left as is')
+enter_after_end(ex_zn)
+check(lines(ex_zn)[2] == '    function bar() {', 'indent: Zinc line stays')
+check(lines(ex_zn)[3] == '        ', 'indent: Zinc brace indented one unit')
+
+-- opens_block covers the keywords without `{` too.
+check(refactor.opens_block('    if x then') == true, 'opens_block: JASS then')
+check(refactor.opens_block('    elseif y then') == true, 'opens_block: JASS elseif')
+check(refactor.opens_block('private method foo takes nothing returns nothing') == true,
+  'opens_block: vJASS private method')
+check(refactor.opens_block('        if (x)') == true, 'opens_block: Zinc/AngelScript if')
+check(refactor.opens_block('    call Foo()') == false, 'opens_block: plain call')
 
 refactor.content = original_content
-for _, b in ipairs({ plain_buf, closer_buf, if_buf, as_buf, pair_buf }) do
+for _, b in ipairs({ plain_buf, closer_buf, if_buf, as_buf, pair_buf, ex_j, ex_as, ex_zn }) do
   vim.api.nvim_buf_delete(b, { force = true })
 end
 

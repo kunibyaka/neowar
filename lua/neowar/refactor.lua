@@ -18,7 +18,7 @@ local M = {}
 
 local Q = protocol.QUERY
 local FIX_TIMEOUT = 300000 -- mirrors `FIX_TIMEOUT_MS` in extension.js
-local CLOSE_LANGS = { jass = true, zinc = true, lua = true, angelscript = true }
+local CLOSE_LANGS = { jass = true, vjass = true, zinc = true, lua = true, angelscript = true }
 
 local function cfg()
   return require('neowar.config').get()
@@ -445,11 +445,72 @@ end
 -- As `registerCloseBlocks` in extension.js: watch Enter in insert mode,
 -- let it insert its newline (and any indent/auto-pair plugin act) first,
 -- then ask the server (`close`) for the opener on the line the cursor
--- left and add what it lacks (a missing `then`/`do`, the closer). No
+-- left and add what it lacks (a missing `then`/`do`, the closer). The
+-- languages have no Neovim indent script, so the inside of an opener is
+-- indented one unit here too (whether its closer is new or already
+-- below; an auto-pair's `{` Enter gets its inside and `}` indented). No
 -- `<CR>` mapping: a plain Enter and other plugins' Enter mappings stay
 -- exactly as they are.
 
 local pending = {} -- buf -> {id, line, col, count, opener} at Enter
+
+local INDENT_LANGS = { jass = true, vjass = true, zinc = true, angelscript = true }
+
+--- Whether the line opens a block whose contents are indented under it:
+--- the languages have no Neovim indent script, so Enter after such a line
+--- would otherwise stay at the opener's indent (even when its closer is
+--- already written further down).
+local function opens_block(line)
+  local t = (line or ''):match('^%s*(.-)%s*$') or ''
+  if t == '' then return false end
+  if t:sub(1, 3) == '//!' then return t:match('^//!%s*textmacro') ~= nil end
+  if t:sub(1, 2) == '//' then return false end
+  if t:match('then$') or t == 'else' or t == 'loop' or t == 'globals' then
+    return true
+  end
+  local mods = {
+    private = true, public = true, protected = true, static = true,
+    const = true, constant = true, shared = true,
+  }
+  local body = t
+  while true do
+    local word, rest = body:match('^(%a+)%s+(.*)$')
+    if not word or not mods[word] then break end
+    body = rest
+  end
+  if body:match('^function%s') or body:match('^method%s') or body:match('^operator%s')
+    or body:match('^struct%s') or body:match('^library%s') or body:match('^scope%s')
+    or body:match('^module%s') or body:match('^interface%s') then
+    return true
+  end
+  if t:match('{[ \t]*$') then return true end
+  if not t:match('[;}]$')
+    and (t:match('^if%s*%(') or t:match('^else%s+if%s*%(') or t:match('^for%s*%(')
+      or t:match('^while%s*%(') or t:match('^switch%s*%(')) then
+    return true
+  end
+  return false
+end
+M.opens_block = opens_block
+
+local function indent_unit(buf)
+  local sw = vim.bo[buf].shiftwidth
+  if not sw or sw == 0 then sw = vim.bo[buf].tabstop or 4 end
+  return vim.bo[buf].expandtab and string.rep(' ', sw) or '\t'
+end
+
+local function set_indent(buf, row, text, cursor_here)
+  vim.api.nvim_buf_set_lines(buf, row, row + 1, false, { text })
+  if cursor_here then
+    local win = vim.fn.bufwinid(buf)
+    if win ~= -1 then
+      local cur = vim.api.nvim_win_get_cursor(win)
+      if cur[1] - 1 == row then
+        pcall(vim.api.nvim_win_set_cursor, win, { row + 1, #text })
+      end
+    end
+  end
+end
 
 --- Remember the cursor's line when Enter is pressed in insert mode.
 --- `buf` may be given instead of the key, for callers/tests.
@@ -480,7 +541,8 @@ function M.record_enter(buf)
 end
 
 --- After the newline landed (`TextChangedI`): if the Enter gave a blank
---- line after its line, add the missing insert and/or closer there.
+--- line after its line, add the missing insert and/or closer there, and
+--- indent what the languages have no indent script for.
 function M.complete_enter(buf)
   buf = buf or vim.api.nvim_get_current_buf()
   local p = pending[buf]
@@ -491,14 +553,51 @@ function M.complete_enter(buf)
     return
   end
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  -- Exactly one new line: not a multi-line mapping's expansion (e.g. an
-  -- auto-pair's `{` Enter), which did its own formatting.
-  if #lines ~= p.count + 1 then return end
-  if lines[p.line + 1] ~= p.opener:sub(1, p.col) then return end
+  local grew = #lines - p.count
+  if grew <= 0 then return end
+  if not lines[p.line + 1] or lines[p.line + 1] ~= p.opener:sub(1, p.col) then return end
+  local ft = vim.bo[buf].filetype
+  local can_indent = INDENT_LANGS[ft] == true
+  local unit = indent_unit(buf)
+  if not vim.bo[buf].modifiable then return end
+  -- An auto-pair's Enter (`{` between its braces expands to `{`, a line,
+  -- `}` in some plugins): keep its split, indent the inside one unit and
+  -- the closer at the opener's indent.
+  if grew ~= 1 and grew ~= 2 then return end
+  if grew == 2 then
+    if not can_indent then return end
+    local opener_now = lines[p.line + 1]
+    local inner = lines[p.line + 2]
+    local close_line = lines[p.line + 3]
+    if not inner or not inner:match('^[ \t]*$') or not close_line then return end
+    if not opener_now:match('{[ \t]*$') then return end
+    local trimmed = close_line:match('^%s*(.-)$') or ''
+    if trimmed:sub(1, 1) ~= '}' then return end
+    local base = opener_now:match('^[ \t]*') or ''
+    local indent = base .. unit
+    local win = vim.fn.bufwinid(buf)
+    if inner ~= indent then
+      vim.api.nvim_buf_set_lines(buf, p.line + 1, p.line + 2, false, { indent })
+    end
+    local fixed_close = base .. trimmed
+    if close_line ~= fixed_close then
+      vim.api.nvim_buf_set_lines(buf, p.line + 2, p.line + 3, false, { fixed_close })
+    end
+    if win ~= -1 then
+      local cur = vim.api.nvim_win_get_cursor(win)
+      if cur[1] - 1 == p.line + 1 and cur[2] == #inner then
+        pcall(vim.api.nvim_win_set_cursor, win, { p.line + 2, #indent })
+      end
+    end
+    return
+  end
+  -- grew == 1: one new line; it has to be blank (Enter at end / tail of
+  -- spaces, not a split in the middle of code).
+  if grew ~= 1 then return end
   local new_line = lines[p.line + 2]
   if not new_line or not new_line:match('^[ \t]*$') then return end
   local v = M.content(p.id, p.line, 0, 'close', 1000)
-  if type(v) ~= 'table' then return end
+  if type(v) ~= 'table' then v = {} end
   local opener_now = lines[p.line + 1]
   local patched = opener_now
   if type(v.insert) == 'string' and v.insert ~= '' and type(v.at) == 'number' then
@@ -508,24 +607,26 @@ function M.complete_enter(buf)
     end
   end
   local closer = type(v.closer) == 'string' and v.closer or ''
-  if patched == opener_now and closer == '' then return end
-  if not vim.bo[buf].modifiable then return end
-  local win = vim.fn.bufwinid(buf)
-  local cur = win ~= -1 and vim.api.nvim_win_get_cursor(win) or nil
+  local base = patched:match('^[ \t]*') or ''
+  local indent = base .. unit
+  local opens = can_indent and opens_block(patched)
+  if closer == '' and patched == opener_now then
+    -- Nothing for the server to close: still indent inside an opener
+    -- whose closer is already further down (or a `{` / `then` block).
+    if opens and new_line ~= indent then set_indent(buf, p.line + 1, indent, true) end
+    return
+  end
   if patched ~= opener_now then
     vim.api.nvim_buf_set_lines(buf, p.line, p.line + 1, false, { patched })
   end
   if closer == '' then
-    if win ~= -1 and cur then pcall(vim.api.nvim_win_set_cursor, win, cur) end
+    -- A missing `then`/`do` only: the new line goes one unit in.
+    set_indent(buf, p.line + 1, opens and indent or new_line, true)
     return
   end
   -- The new line is the row p.line + 1 (0-based): put the inner indent
   -- there and the closer at the opener's indent under it, cursor inside.
-  local base = patched:match('^[ \t]*') or ''
-  local sw = vim.bo[buf].shiftwidth
-  if not sw or sw == 0 then sw = vim.bo[buf].tabstop or 4 end
-  local unit = vim.bo[buf].expandtab and string.rep(' ', sw) or '\t'
-  local indent = base .. unit
+  local win = vim.fn.bufwinid(buf)
   vim.api.nvim_buf_set_lines(buf, p.line + 1, p.line + 2, false, { indent, base .. closer })
   if win ~= -1 then
     pcall(vim.api.nvim_win_set_cursor, win, { p.line + 2, #indent })
