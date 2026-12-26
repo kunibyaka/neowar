@@ -632,7 +632,6 @@ function M.run(args)
     local cmd = { bin, 'run', folder }
     for _, a in ipairs(game_args or {}) do cmd[#cmd + 1] = a end
     local buf = vim.api.nvim_create_buf(false, true)
-    vim.bo[buf].buftype = 'terminal'
     local win = vim.api.nvim_open_win(buf, true, {
       relative = 'editor', width = math.floor(vim.o.columns * 0.9),
       height = math.floor(vim.o.lines * 0.8),

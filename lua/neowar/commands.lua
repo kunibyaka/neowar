@@ -398,7 +398,6 @@ function M.test_map(arg)
             return util.info('WC3 Test Map: ' .. (result.stdout or ''))
           end
           local buf = vim.api.nvim_create_buf(false, true)
-          vim.bo[buf].buftype = 'terminal'
           local win = vim.api.nvim_open_win(buf, true, {
             relative = 'editor', width = math.floor(vim.o.columns * 0.9),
             height = math.floor(vim.o.lines * 0.8),
