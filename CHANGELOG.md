@@ -95,6 +95,11 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- AngelScript API: `:Wc3AsApi [query]` lists the add-on types and
+  UjAPI functions registered for AngelScript (string, array, dictionary,
+  table, any, datetime, ref, weakref, grid, math, `Jass::`, print,
+  FourCC, yield, createThread, std::...) with docs and insertion.
+  `:Wc3Natives` inserts `Jass::Name` in `.as` buffers and with `--as`.
 - AngelScript includes: `:Wc3AsIncludes [file|--project]` resolves each
   `#include` like a build (beside the file, sources/map roots), marks
   missing ones and lists project `.as` files as entry/included/stray.

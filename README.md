@@ -133,6 +133,10 @@ Classic (1.26a) game folder:
   `wc3 tool doo_list`: name from the game's files, id, owner/position,
   detail preview; Enter opens the decoded `war3mapUnits.doo` /
   `war3map.doo` at that section),
+  `:Wc3AsApi [query]` (AngelScript/UjAPI API reference picker: `string`,
+  `array<T>`, `dictionary`, `table`, `any`, `datetime`, `ref`, `weakref`,
+  `grid<T>`, math, `Jass::`, UjAPI functions `print`/`FourCC`/`yield`/
+  `createThread`/`std::...`; Enter inserts the name/snippet),
   `:Wc3AsIncludes [file|--project]` (AngelScript `#include` picker:
   resolves includes beside each file and in `sources=`/map roots, marks
   missing ones, or lists all `.as` files as entry/included/stray with
@@ -203,10 +207,11 @@ Classic (1.26a) game folder:
   preview, Enter fetches full details and inserts the ready line below
   the cursor), `:Wc3TriggerTypes [type] [query]` (trigger types and
   presets via `trg_types`; insert a preset code at the cursor),
-  `:Wc3Natives [--kind=..] [--script=..] [query]` (JASS natives,
+  `:Wc3Natives [--kind=..] [--script=..] [--as] [query]` (JASS natives,
   functions and globals from `common.j`/`Blizzard.j`/`common.ai` via
   `jass_natives`: declaration, comment, script/line preview; Enter
-  inserts the name at the cursor),
+  inserts the name at the cursor, with a `Jass::` prefix in AngelScript
+  buffers or with `--as`),
   `:Wc3Symbols [workspace] [query]` (Telescope picker over the current
   file's document symbols or the project's workspace symbols with
   kind/parent/source preview and Enter to jump),

@@ -56,7 +56,7 @@ COMMANDS					*neowar-commands*
 :Wc3Diagnostics [errors|warnings|all] [--all-projects]  Project diagnostics picker (scope, preview, quickfix, fixes)
 :Wc3TriggerFunctions [--kind=..] [query]  Trigger functions picker; Enter inserts ready line
 :Wc3TriggerTypes [type] [query]	Trigger types/presets picker; Enter inserts preset code
-:Wc3Natives [--kind=..] [--script=..] [query]  JASS natives/functions/globals picker; inserts name
+:Wc3Natives [--kind=..] [--script=..] [--as] [query]  JASS natives/functions/globals picker; inserts name (Jass:: in AS)
 :Wc3Symbols [workspace] [query]  Document/workspace symbols picker (preview + jump)
 :Wc3CodeActions		LSP code actions (fixes/refactorings) picker; range works
 :Wc3Help			Contextual keys and commands for the current buffer
@@ -97,6 +97,7 @@ COMMANDS					*neowar-commands*
 :Wc3MapFiles [map]		List/open/act on a map's files (new/import/rename/delete)
 :Wc3Units [options] [query]	Placed units picker (war3mapUnits.doo sections)
 :Wc3Doodads [options] [query]	Placed doodads picker (war3map.doo sections)
+:Wc3AsApi [query]		AngelScript/UjAPI API reference picker (types, add-ons, functions)
 :Wc3AsIncludes [file|--project]  AngelScript #include graph and composition picker
 :Wc3NewAngelScriptProject [folder]  New AngelScript/UjAPI project (script=as, ujapi=1)
 :Wc3SwitchToAngelScript [project]  Switch a project to AngelScript/UjAPI

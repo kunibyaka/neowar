@@ -77,14 +77,14 @@ local CODE_CMDS = {
   'Wc3Diagnostics', 'Wc3Grep', 'Wc3ProjectSettings', 'Wc3Symbols', 'Wc3CodeActions',
   'Wc3TriggerFunctions', 'Wc3TriggerTypes', 'Wc3Natives',
   'Wc3Ujapi', 'Wc3UjapiInstall', 'Wc3NewAngelScriptProject', 'Wc3SwitchToAngelScript',
-  'Wc3AsIncludes',
+  'Wc3AsIncludes', 'Wc3AsApi',
 }
 
 local BNI_CMDS = {
   'Wc3ProjectInfo', 'Wc3ProjectSettings', 'Wc3ChooseGame',
   'Wc3AllSettings', 'Wc3Build', 'Wc3TestMap', 'Wc3ProjectRoot',
   'Wc3Grep', 'Wc3Diagnostics', 'Wc3Ujapi', 'Wc3UjapiInstall',
-  'Wc3NewAngelScriptProject', 'Wc3SwitchToAngelScript', 'Wc3AsIncludes',
+  'Wc3NewAngelScriptProject', 'Wc3SwitchToAngelScript', 'Wc3AsIncludes', 'Wc3AsApi',
 }
 
 local TRIGGER_CMDS = {
@@ -93,7 +93,7 @@ local TRIGGER_CMDS = {
   'Wc3ShowJass', 'Wc3ShowLua', 'Wc3ShowAngelScript', 'Wc3Grep',
   'Wc3TriggerFunctions', 'Wc3TriggerTypes', 'Wc3Natives',
   'Wc3Ujapi', 'Wc3UjapiInstall', 'Wc3NewAngelScriptProject', 'Wc3SwitchToAngelScript',
-  'Wc3AsIncludes',
+  'Wc3AsIncludes', 'Wc3AsApi',
 }
 
 local MAP_CMDS = {

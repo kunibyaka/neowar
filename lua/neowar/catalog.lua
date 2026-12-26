@@ -344,23 +344,29 @@ end
 
 local NATIVE_TAG = { native = 'native', ['function'] = 'func', global = 'global' }
 
-local function native_label(it)
+local function native_label(it, as_mode)
   local tag = NATIVE_TAG[it.kind] or tostring(it.kind or '?')
-  return ('%-6s %s  (%s:%d)'):format(tag, tostring(it.name or '?'),
+  local name = tostring(it.name or '?')
+  if as_mode then name = 'Jass::' .. name end
+  return ('%-6s %s  (%s:%d)'):format(tag, name,
     tostring(it.script or '?'), tonumber(it.line) or 0)
 end
 
-local function native_preview(it)
+local function native_preview(it, as_mode)
+  local name = tostring(it.name or '?')
   local lines = {
-    tostring(it.name or '?') .. '  —  ' .. tostring(it.kind or '?'),
+    name .. '  —  ' .. tostring(it.kind or '?'),
     '',
-    'name:        ' .. tostring(it.name or '?'),
+    'name:        ' .. name,
     'kind:        ' .. tostring(it.kind or '?'),
     'script:      ' .. tostring(it.script or '?') .. ':' .. tostring(it.line or '?'),
-    '',
-    'declaration:',
-    '  ' .. tostring(it.declaration or ''),
   }
+  if as_mode then
+    lines[#lines + 1] = 'as name:     Jass::' .. name
+  end
+  lines[#lines + 1] = ''
+  lines[#lines + 1] = 'declaration:'
+  lines[#lines + 1] = '  ' .. tostring(it.declaration or '')
   if type(it.comment) == 'string' and it.comment ~= '' then
     lines[#lines + 1] = ''
     lines[#lines + 1] = 'comment:'
@@ -369,18 +375,33 @@ local function native_preview(it)
     end
   end
   lines[#lines + 1] = ''
-  lines[#lines + 1] = 'Enter: insert the name at the cursor'
+  lines[#lines + 1] = as_mode
+    and ('Enter: insert Jass::' .. name .. ' at the cursor')
+    or 'Enter: insert the name at the cursor'
   return lines
 end
 
---- `:Wc3Natives [--kind=native|function|global|all] [--script=common.j|Blizzard.j|common.ai|jvm.j] [query]`
+--- `:Wc3Natives [--kind=native|function|global|all] [--script=common.j|Blizzard.j|common.ai|jvm.j] [--as] [query]`
 function M.natives(args)
   args = args or {}
   local rest, kind = take_flag(args, 'kind')
-  local script, limit, path_opt
+  local script, limit, path_opt, as_flag
   rest, script = take_flag(rest, 'script')
   rest, limit = take_flag(rest, 'limit')
   rest, path_opt = take_flag(rest, 'path')
+  local cleaned = {}
+  for _, t in ipairs(rest) do
+    if t == '--as' then as_flag = true else cleaned[#cleaned + 1] = t end
+  end
+  rest = cleaned
+  local as_mode = as_flag == true
+  if not as_mode then
+    local cur = vim.api.nvim_buf_get_name(0)
+    local _, cp = util.id_and_path(cur)
+    if vim.bo.filetype == 'angelscript' or (cp ~= '' and (util.ext_of(cp) == 'as' or util.ext_of(cp) == 'angelscript')) then
+      as_mode = true
+    end
+  end
   local query = trim(table.concat(rest, ' '))
   local manifest = manifest_for(path_opt)
   local path = current_real_path()
@@ -407,13 +428,14 @@ function M.natives(args)
     pick.select(items, {
       prompt = ('WC3 JASS declarations%s — %d%s'):format(
         query ~= '' and (' matching ' .. query) or '', #items, more),
-      format_item = native_label,
-      preview = native_preview,
+      format_item = function(it) return native_label(it, as_mode) end,
+      preview = function(it) return native_preview(it, as_mode) end,
       preview_title = 'JASS declaration',
     }, function(it)
       if not it then return end
-      M.insert_text(it.name, {
-        message = ('WC3: inserted %s (%s %s:%s)'):format(tostring(it.name),
+      local insert = as_mode and ('Jass::' .. tostring(it.name)) or tostring(it.name)
+      M.insert_text(insert, {
+        message = ('WC3: inserted %s (%s %s:%s)'):format(insert,
           tostring(it.kind or '?'), tostring(it.script or '?'), tostring(it.line or '?')),
       })
     end)
