@@ -296,9 +296,11 @@ function M.register_build_on_save()
   })
 end
 
---- The running game's terminal job ({job=, buf=}), or nil.
---- `:Wc3StopTestMap` stops it; TermClose clears it.
+--- The running game's terminal job ({job=, buf=, win=, close=}), or nil.
+--- `:Wc3StopTestMap` stops it; its on_exit clears it. A game that
+--- stopped failing keeps its terminal (M._test_failed) until the next.
 M._test_job = nil
+M._test_failed = nil
 
 --- Stop the running Test Map game.
 function M.stop_test_map()
@@ -306,6 +308,7 @@ function M.stop_test_map()
   if not job then
     return util.notify('WC3: no game is running.', vim.log.levels.WARN)
   end
+  job.stopped = true
   M._test_job = nil
   pcall(vim.fn.jobstop, job.job)
   util.info('WC3: stopping the game...')
@@ -397,25 +400,29 @@ function M.test_map(arg)
           if not ok or type(launch) ~= 'table' or not launch.program then
             return util.info('WC3 Test Map: ' .. (result.stdout or ''))
           end
-          local buf = vim.api.nvim_create_buf(false, true)
-          local win = vim.api.nvim_open_win(buf, true, {
-            relative = 'editor', width = math.floor(vim.o.columns * 0.9),
-            height = math.floor(vim.o.lines * 0.8),
-            row = math.floor(vim.o.lines * 0.1), col = math.floor(vim.o.columns * 0.05),
-            border = 'rounded', title = 'Warcraft III', title_pos = 'left',
-          })
+          -- A previous failed game's log is closed when the next starts.
+          if M._test_failed then
+            if M._test_failed.close then pcall(M._test_failed.close) end
+            M._test_failed = nil
+          end
           local cmd = vim.list_extend({ launch.program }, launch.args or {})
-          local job = vim.fn.termopen(cmd, { cwd = launch.cwd })
-          M._test_job = { job = job, buf = buf }
-          vim.api.nvim_create_autocmd('TermClose', {
-            buffer = buf,
-            callback = function()
-              if M._test_job and M._test_job.job == job then M._test_job = nil end
-              if vim.api.nvim_win_is_valid(win) then
-                pcall(vim.api.nvim_win_close, win, true)
-              end
+          local rec
+          rec = util.terminal_window(cmd, {
+            cwd = launch.cwd,
+            title = 'Warcraft III',
+            on_exit = function(_, r)
+              if M._test_job == r then M._test_job = nil end
+            end,
+            on_fail = function(code, r)
+              M._test_failed = r
+              util.notify(('WC3: the game stopped with code %s. Its log is in the terminal: Y copies it, q closes.'):format(tostring(code)),
+                vim.log.levels.ERROR)
+            end,
+            on_close = function(r)
+              if M._test_failed == r then M._test_failed = nil end
             end,
           })
+          M._test_job = rec
           util.info('WC3 Test Map: ' .. (launch.done or ''))
         end)
       end)

@@ -631,24 +631,23 @@ function M.run(args)
     if not bin then return util.error('WC3: ' .. tostring(why or 'no wc3 CLI binary')) end
     local cmd = { bin, 'run', folder }
     for _, a in ipairs(game_args or {}) do cmd[#cmd + 1] = a end
-    local buf = vim.api.nvim_create_buf(false, true)
-    local win = vim.api.nvim_open_win(buf, true, {
-      relative = 'editor', width = math.floor(vim.o.columns * 0.9),
-      height = math.floor(vim.o.lines * 0.8),
-      row = math.floor(vim.o.lines * 0.1), col = math.floor(vim.o.columns * 0.05),
-      border = 'rounded', title = 'Warcraft III (wc3 run)', title_pos = 'left',
-    })
-    local job = vim.fn.termopen(cmd, { cwd = util.dirname(folder) or vim.uv.cwd() })
-    M._run_job = { job = job, buf = buf }
-    vim.api.nvim_create_autocmd('TermClose', {
-      buffer = buf,
-      callback = function()
-        if M._run_job and M._run_job.job == job then M._run_job = nil end
-        if vim.api.nvim_win_is_valid(win) then
-          pcall(vim.api.nvim_win_close, win, true)
-        end
+    if M._run_job then
+      if M._run_job.close then pcall(M._run_job.close) end
+      M._run_job = nil
+    end
+    local rec
+    rec = util.terminal_window(cmd, {
+      cwd = util.dirname(folder) or vim.uv.cwd(),
+      title = 'Warcraft III (wc3 run)',
+      on_exit = function(_, r)
+        if M._run_job == r then M._run_job = nil end
+      end,
+      on_fail = function(code)
+        util.notify(('WC3: wc3 run stopped with code %s. Its log is in the terminal: Y copies it, q closes.')
+          :format(tostring(code)), vim.log.levels.ERROR)
       end,
     })
+    M._run_job = rec
   end
   if plan then return launch(plan.folder, plan.args) end
   require('neowar.game').pick({ prompt = 'Warcraft III to run (wc3 run)' }, function(f)

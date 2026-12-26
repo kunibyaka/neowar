@@ -274,6 +274,75 @@ function M.apply_edits_to_buffer(buf, edits)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, M.apply_range_edits(lines, edits))
 end
 
+--- A terminal in a floating window, `cmd` run by `termopen`.
+--- Returns `{job, buf, win, close(), stopped}`. When the job exits with
+--- 0 (or was stopped) the window closes; a failure keeps it open with
+--- its log, `Y` copies the log, `q` closes it. `opts`: {cwd, title,
+--- on_exit(code, rec), on_fail(code, rec), on_close(rec)}.
+function M.terminal_window(cmd, opts)
+  opts = opts or {}
+  local buf = vim.api.nvim_create_buf(false, true)
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = 'editor', width = math.floor(vim.o.columns * 0.9),
+    height = math.floor(vim.o.lines * 0.8),
+    row = math.floor(vim.o.lines * 0.1), col = math.floor(vim.o.columns * 0.05),
+    border = 'rounded', title = opts.title or 'Terminal', title_pos = 'left',
+  })
+  local rec = { buf = buf, win = win, stopped = false }
+  local function close()
+    if vim.api.nvim_win_is_valid(win) then
+      pcall(vim.api.nvim_win_close, win, true)
+    end
+    if vim.api.nvim_buf_is_valid(buf) then
+      pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    end
+    if opts.on_close then pcall(opts.on_close, rec) end
+  end
+  rec.close = close
+  rec.job = vim.fn.termopen(cmd, {
+    cwd = opts.cwd,
+    on_exit = function(_, code)
+      vim.schedule(function()
+        if opts.on_exit then pcall(opts.on_exit, code or -1, rec) end
+        if rec.stopped then
+          close()
+          return
+        end
+        if not vim.api.nvim_win_is_valid(win) then
+          if vim.api.nvim_buf_is_valid(buf) then
+            pcall(vim.api.nvim_buf_delete, buf, { force = true })
+          end
+          if opts.on_close then pcall(opts.on_close, rec) end
+          return
+        end
+        if code == 0 then
+          close()
+          return
+        end
+        rec.failed = true
+        if opts.on_fail then pcall(opts.on_fail, code or -1, rec) end
+        -- Keep the log readable: normal mode already works in a dead
+        -- terminal; Y copies the whole log, q closes the window.
+        pcall(vim.keymap.set, 'n', 'q', close, {
+          buffer = buf, silent = true, nowait = true, desc = 'close log',
+        })
+        pcall(vim.keymap.set, 'n', 'Y', function()
+          local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+          while #lines > 0 and lines[#lines]:match('^%s*$') do lines[#lines] = nil end
+          local text = table.concat(lines, '\n')
+          if vim.fn.has('clipboard') == 1 then vim.fn.setreg('+', text) end
+          M.info('WC3: log copied (' .. #text .. ' bytes)')
+        end, { buffer = buf, silent = true, nowait = true, desc = 'copy log' })
+        local w = vim.fn.bufwinid(buf)
+        if w ~= -1 then
+          pcall(vim.api.nvim_set_current_win, w)
+        end
+      end)
+    end,
+  })
+  return rec
+end
+
 --- JSON value (as `vim.json.decode` gives it: nulls are `vim.NIL`) laid
 --- out with two spaces a level. `nil` is null. Returns lines.
 function M.pretty_json(value)
