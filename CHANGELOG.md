@@ -75,7 +75,9 @@
   match; loaded buffers' unsaved edits are searched.
 - `:Wc3Wts [map-or-wts] [query]` lists a map's `war3map.wts` strings
   (`wc3 tool wts_list`) with number, comment/origin and text preview, and
-  opens the `.wts` at the picked string's `STRING` line.
+  opens the `.wts` at the picked string's `STRING` line. Its `Edit a
+  string (wts_set)…` action loads the full text (`wts_get`) into a small
+  editor buffer: `:w` saves through `wts_set`, `q` cancels.
 - `:Wc3Diagnostics [errors|warnings|all]` lists the server's diagnostics
   for the current project (including unopened files), with a source
   preview, quickfix entries and fix rows applying a diagnostic's quick

@@ -69,7 +69,9 @@ Classic (1.26a) game folder:
   editor mappings and relevant `:Wc3*` commands),
   `:Wc3Wts [map-or-wts] [query]` (pick a `war3map.wts` string via
   `wc3 tool wts_list`: `TRIGSTR_<n>`, comment/origin, text preview;
-  Enter opens the `.wts` at its `STRING` line),
+  Enter opens the `.wts` at its `STRING` line; the `Edit a string
+  (wts_set)…` action opens a small editor buffer where `:w` saves via
+  `wts_set`),
   `:Wc3Grep [query]` (case-insensitive literal search over project text
   files: code, `.trg`, `.wts`, `.bni`, map root text; preview with
   context and Enter jumps to file/line/column; loaded buffers searched with

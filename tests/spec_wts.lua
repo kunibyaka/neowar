@@ -12,10 +12,11 @@ local function check(cond, msg)
 end
 
 local bin = assert(os.getenv('NEOWAR_TEST_BIN'), 'NEOWAR_TEST_BIN not set')
-local select_log, select_choice = {}, nil
+local select_log, select_queue = {}, {}
 vim.ui.select = function(items, opts, cb)
   select_log[#select_log + 1] = { items = items, opts = opts }
-  if select_choice == nil then return cb(nil) end
+  local want = table.remove(select_queue, 1)
+  if want == nil then return cb(nil) end
   local function label(it)
     if opts and opts.format_item then return tostring(opts.format_item(it)) end
     if type(it) == 'table' then return tostring(it.label or '') end
@@ -23,7 +24,7 @@ vim.ui.select = function(items, opts, cb)
   end
   for _, it in ipairs(items) do
     local s = label(it)
-    if s:find(select_choice, 1, true) then return cb(it) end
+    if s == want or s:find(want, 1, true) then return cb(it) end
   end
   cb(nil)
 end
@@ -86,14 +87,19 @@ check(resolved and resolved.archive == mkmap, 'resolve_target: a .w3x is an arch
 
 if server.find_cli() then
   -- Explicit .wts path + query via the real wc3 tool wts_list.
-  select_log, select_choice, notifications = {}, 'TRIGSTR_003'
+  select_log, select_queue, notifications = {}, { 'TRIGSTR_003' }, {}
   wts.open({ wts_path, 'Keeper' })
   local picked = vim.wait(10000, function() return #select_log > 0 end, 25, false)
   check(picked, 'wts_list: picker opened for an explicit .wts')
   local items = select_log[1] and select_log[1].items or {}
-  check(#items == 1 and items[1].id == 3, 'wts_list: contains query filters to string 3')
+  local str_item = nil
+  for _, it in ipairs(items) do
+    if type(it) == 'table' then str_item = it end
+  end
+  check(#items == 2 and str_item and str_item.id == 3,
+    'wts_list: contains query filters to string 3 (plus edit action)')
   local s_opts = select_log[1] and select_log[1].opts or {}
-  local preview_text = table.concat(s_opts.preview(items[1]), '\n')
+  local preview_text = table.concat(s_opts.preview(str_item), '\n')
   check(preview_text:find('Units: h000', 1, true) ~= nil
     and preview_text:find('Keeper of the Grove', 1, true) ~= nil,
     'wts_list: preview shows comment/origin and text')
@@ -102,7 +108,7 @@ if server.find_cli() then
     'Enter: jumps to the STRING line (got ' .. vim.api.nvim_win_get_cursor(0)[1] .. ')')
 
   -- Project resolution (current buffer inside the project) with no path arg.
-  select_log, select_choice = {}, 'TRIGSTR_012'
+  select_log, select_queue = {}, { 'TRIGSTR_012' }
   vim.cmd.edit(vim.fn.fnameescape(dir .. '/src/main.j'))
   vim.cmd.edit(vim.fn.fnameescape(wts_path))
   vim.cmd('bwipeout!')
@@ -111,10 +117,39 @@ if server.find_cli() then
   local picked2 = vim.wait(10000, function() return #select_log > 0 end, 25, false)
   check(picked2, 'project resolution: picker opened from a project buffer')
   items = select_log[1] and select_log[1].items or {}
-  check(#items == 2, 'project resolution: lists both strings (got ' .. #items .. ')')
+  check(#items == 3, 'project resolution: lists both strings + edit action (got ' .. #items .. ')')
   check(vim.api.nvim_buf_get_name(0) == wts_path, 'project resolution: opens root/war3map.wts')
   local cur = vim.api.nvim_win_get_cursor(0)[1]
   check(cur == 7, 'project resolution: jumps to STRING 12 (got line ' .. cur .. ')')
+  -- Edit a string through the wts_set action buffer.
+  select_log, select_queue = {}, { 'Edit a string', 'TRIGSTR_012' }
+  wts.open({ wts_path })
+  local ebuf = vim.fn.bufnr('wc3wts://' .. wts_path .. '#12')
+  local edit_ready = vim.wait(10000, function()
+    ebuf = vim.fn.bufnr('wc3wts://' .. wts_path .. '#12')
+    return ebuf ~= -1
+  end, 25, false)
+  check(edit_ready, 'edit: editor buffer opens via the wts_set action')
+  if edit_ready then
+    check(vim.bo[ebuf].filetype == 'wts', 'edit: editor filetype is wts')
+    local init_lines = vim.api.nvim_buf_get_lines(ebuf, 0, -1, false)
+    check(init_lines[1] == 'Second line', 'edit: full text loaded via wts_get')
+    check(vim.api.nvim_get_current_buf() == ebuf, 'edit: editor buffer is focused')
+    vim.api.nvim_buf_set_lines(ebuf, 0, -1, false, { 'Edited line', 'second' })
+    vim.cmd.write()
+    local saved = vim.wait(10000, function()
+      local after = util.read_file(wts_path) or ''
+      return after:find('Edited line', 1, true) ~= nil
+    end, 25, false)
+    check(saved, 'edit: :w runs wts_set and writes the file')
+    local after = util.read_file(wts_path) or ''
+    check(after:find('second', 1, true) ~= nil
+      and after:find('Keeper of the Grove', 1, true) ~= nil,
+      'edit: multiline edit saved, other strings preserved')
+    check(vim.wait(3000, function()
+      return vim.fn.bufnr('wc3wts://' .. wts_path .. '#12') == -1
+    end, 25, false), 'edit: editor buffer closes after save')
+  end
 else
   io.write('skip: no full wc3 CLI (wts_list checks)\n')
 end
