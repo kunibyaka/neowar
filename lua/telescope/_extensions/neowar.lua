@@ -2,6 +2,8 @@
 local ok, telescope = pcall(require, 'telescope')
 if not ok then return {} end
 
+pcall(function() require('neowar.telescope_preview').install() end)
+
 return telescope.register_extension({
   exports = {
     projects = function() require('neowar.picker').open_project() end,

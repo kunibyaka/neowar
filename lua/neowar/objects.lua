@@ -88,6 +88,14 @@ local function to_text(name, bytes)
   return args[2]
 end
 
+--- Convert bytes of `name` to its text form (for callers outside a
+--- BufReadCmd, e.g. Telescope previews). Returns text, or nil + error.
+function M.text_form(name, bytes)
+  local ok, reason = server.ensure()
+  if not ok then return nil, reason or 'cannot start wc3 server' end
+  return to_text(name, bytes)
+end
+
 --- Convert text of `name` to bytes (TO_BYTES). Returns bytes, or nil+err.
 local function to_bytes(name, text)
   local args = server.wait_for(function(cb)

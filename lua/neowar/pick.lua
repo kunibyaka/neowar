@@ -19,6 +19,7 @@ local function telescope()
   local oka, actions = pcall(require, 'telescope.actions')
   local oks, action_state = pcall(require, 'telescope.actions.state')
   if not (okf and okc and oka and oks) then return nil end
+  pcall(function() require('neowar.telescope_preview').install() end)
   return {
     pickers = pickers, finders = finders, conf = confmod.values,
     actions = actions, action_state = action_state,

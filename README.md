@@ -51,7 +51,9 @@ Classic (1.26a) game folder:
   same way (`wc3map://…/map.w3x/war3map.w3i`) through the server's
   map filesystem; opening a `.w3x` shows an info page, and a WC3 image
   (`.blp`/`.dds`/`.tga`) shows its format, size and mips with the
-  picture commands (`image_page`).
+  picture commands (`image_page`). Telescope file previews decode the
+  same binary-as-text files through the server and show `.bni` files
+  with the `bni` filetype/syntax (instead of raw bytes or INI).
 - **Commands**: `:Wc3Build [name]` (build-name completion; errors go to quickfix),
   `:Wc3BuildLast`, `:Wc3StopBuild`, `:Wc3ToggleBuildOnSave` /
   `:Wc3ToggleWatch` (runtime toggles for `build_on_save` and

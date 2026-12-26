@@ -95,6 +95,10 @@
   picker row toggling the scope (also `--all-projects`), a source
   preview, quickfix entries, fix rows and `Apply all fixable fixes`
   editing the affected buffers unsaved (`:wa` saves).
+- Telescope file previews: binary-as-text WC3 files (`.doo`, `.w3i`,
+  `.w3r`, `.w3u`, `.wts`, models ...) are decoded through the server's
+  `Objects` request and `.bni` files use the plugin's `bni`
+  filetype/syntax, instead of showing raw binary bytes or INI.
 - LSP code actions: `:Wc3CodeActions` (range-capable) picks the quick
   fixes and refactorings available at the cursor/selection, previews
   edits and diagnostics, and applies the workspace edit or runs the

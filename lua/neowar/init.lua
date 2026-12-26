@@ -14,6 +14,7 @@ local function attach(buf)
     return
   end
   if vim.b[buf].neowar_read_error or vim.b[buf].neowar_map_page then return end
+  if vim.b[buf].neowar_preview then return end
   local ft = vim.bo[buf].filetype
   if not require('neowar.lang').supported(ft) then return end
   attached[buf] = true
@@ -321,6 +322,15 @@ function M.setup(user)
     require('neowar.lsp').refresh_roots()
   end)
   vim.api.nvim_create_autocmd('DirChanged', { group = group, callback = refresh })
+  -- Telescope is loaded lazily sometimes: wrap its file previewer just
+  -- before the first picker opens (and the extension does it too).
+  vim.api.nvim_create_autocmd('User', {
+    group = group,
+    pattern = 'TelescopeFindPre',
+    callback = function()
+      pcall(function() require('neowar.telescope_preview').install() end)
+    end,
+  })
 
   -- Attach buffers already open.
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
